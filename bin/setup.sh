@@ -11,7 +11,7 @@ venv/bin/python -m pip install --quiet --upgrade pip
 venv/bin/python -m pip install --quiet -r requirements.txt
 npm install --silent --no-fund --no-audit
 fi
-mkdir -p state/voiceProfile state/mcpRemote && chmod 700 state
+mkdir -p state/voiceProfile state/mcpRemote voice/corpus && chmod 700 state
 # voice profile config with this folder's absolute paths
 venv/bin/python - "$ROOT" <<'PY'
 import json, sys, pathlib
