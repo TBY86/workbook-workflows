@@ -104,7 +104,8 @@ bin/cleanRuns.sh                               # remove throwaway checkouts of f
 bin/doctor.sh                                  # start every tool server and list its tools
 archon workflow run --workflow-source .dev/tree wb-figures --dry-run --default-stubs --input section=1
 ```
-Layout: `archon-plugin.json` (pack manifest), `content/`, `glossary/`, `figures/` (one workflow each),
+Layout: `archon-plugin.json` (pack manifest), `content/`, `glossary/`, `figures/` (one workflow each, with a
+`scripts/wb.ts` that loads the shared runner),
 `.shared/scripts/` (the script-node runner, deterministic tools in `wb/wbtools.py`, and each role's
 instructions in `wb/tasks/`), `app/` (the Desk), `starter/` (the starter workbook).
 
