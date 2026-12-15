@@ -178,7 +178,6 @@ def act_new_workbook(body):
     (p / '.archon' / 'workbook.json').write_text(json.dumps(cfg, indent=2) + '\n')
     page = (p / 'workbook.html').read_text().replace('My Workbook', html.escape(title))
     (p / 'workbook.html').write_text(page)
-    (p / '.gitignore').write_text('.archon/mcp/\n')
     sh(['git', 'init', '-q'], cwd=p)
     commit(p, f'Start {title}', ['.'])
     s = settings(); s['workbook'] = str(p); s['base'] = 'HEAD'; save_settings(s)
@@ -188,6 +187,9 @@ def act_new_workbook(body):
 def act_setup(_):
     wb = workbook()
     code, out = sh(['bash', str(PACK / 'bin' / 'setup.sh'), *([str(wb)] if wb else [])], cwd=PACK, timeout=1800)
+    on_base = wb and (base_ref() == 'HEAD' or git(wb, 'rev-parse', '--abbrev-ref', 'HEAD')[1] == base_ref())
+    if code == 0 and on_base:
+        commit(wb, 'Connect the workbook to the workflow tools', ['.archon/mcp'])  # browser-launched runs read them from git
     return {'ok': code == 0, 'log': out[-4000:], **act_state(None)}
 
 

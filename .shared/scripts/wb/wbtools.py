@@ -373,7 +373,10 @@ def cmd_gloss_check(a):
                 findings.append({'rowId': '*', 'severity': 'warn', 'surface': gp['text'],
                                  'issue': f"known problem not addressed: {gp['kind']} ({gp['detail']})"})
     defs = [((r.get('registry') or {}).get('entry') or {}).get('definition', '') for r in rows]
-    sp = spelling(defs)
+    # Words the lesson itself uses (and the terms) are the author's vocabulary, not misspellings.
+    own = {w for sct in sec['sections'] for p in sct['paragraphs'] for w in re.findall(r"[A-Za-z]+", p.get('text', ''))}
+    own |= {w for r in rows for w in re.findall(r"[A-Za-z]+", r.get('surface', ''))}
+    sp = spelling(defs, known=own)
     if sp['words']:
         findings.append({'rowId': '*', 'severity': 'warn', 'surface': '', 'issue': 'possible misspellings in definitions: ' + ', '.join(sp['words'])})
     res = {'rows': rows, 'findings': findings, 'errors': sum(f['severity'] == 'error' for f in findings)}

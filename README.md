@@ -32,6 +32,16 @@ bin/desk          # opens http://127.0.0.1:3091
 
 The workflows also run from the Archon web UI (`archon serve`) and the Archon command line.
 
+In the Archon web UI: **Add project → Local path** (your workbook folder), then **Start a new run**, pick
+`workbook-workflows:glossary` (or content, figures), fill in the section and press Enter. Archon runs each job in a
+separate copy of your workbook, which needs a git remote. A workbook on GitHub already has one. For a folder with no
+remote, either tick **Register as a folder project** when you add it, or give it a local one:
+`git clone --bare . ../myWorkbook-origin.git && git remote add origin ../myWorkbook-origin.git && git push -u origin HEAD`.
+Review files appear under each run's artifacts; approve or reject with your notes in the run's panel.
+
+If a run fails at once with `MCP server "wb-exa" ... timed out`, the web-search service was slow to answer; start the
+run again. Start one run at a time per workbook: two runs of the same section compete for the same review.
+
 ## What a run costs
 
 Model use is billed to your Claude (and Codex) account. From test runs on real workbook sections:
@@ -72,7 +82,7 @@ A workbook is a git folder with one HTML page and a few files the workflows know
 .archon/workbook.json         page, glossary and question-bank paths; id prefix; glossary categories; the brief
 .archon/author/               your rules, lenses, mission, style, evidence standards, section briefs, figure examples
 .archon/templates/            glossary categories and what a figure proposal must say
-.archon/mcp/                  tool connections for this machine (written by setup; not committed)
+.archon/mcp/                  tool connections (written by setup and committed, so every run sees them)
 workbook.html                 sections: <section class="workbookSection" id="section1">;
                               lessons: <article data-adaptive-lesson-level="beginner|intermediate|advanced">
 workbook/glossary/glossary.js the glossary registry, one block per section
