@@ -12,5 +12,10 @@ The workbook HTML file is named in .archon/workbook.json ("html"). For each figu
    and "<strong>Figure citation — <number>:</strong>", inside that lesson's existing Citations disclosure
    (<details class="citationDisclosure">), copying an existing note's markup. Create the disclosure at the end
    of the lesson only if the lesson has none.
+For a map with "ribbon": copy the section's existing GL figure markup exactly ("Where are we in history?"
+heading, data-chronology-ribbon attribute, <ol class="figureTimeline"> events, the Current label) with this
+figure's events.
+Teaching tools approved in this run may already be in the HTML (data-teachingToolEnvironment figures): leave
+them exactly as they are, and keep each new figure's letter order around them.
 Do not change any lesson text, any other figure, or any file except the HTML and the new images.
 Reply with one line: figures placed.

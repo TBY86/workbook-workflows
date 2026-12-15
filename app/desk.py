@@ -32,12 +32,15 @@ WORKFLOWS = [
      'inputs': [{'name': 'reviewer', 'label': 'Second opinion from', 'choices': [['codex', 'Codex'], ['claude', 'Claude']]}],
      'patch': 'glossary.patch'},
     {'id': 'wb-figures', 'title': 'Add helper figures',
-     'about': 'Chooses which lessons need a picture, chart, timeline or map; finds real images in open archives '
-              'or draws them in your colours; numbers, captions and cites them like your existing figures.',
+     'about': 'Chooses which lessons need a picture, chart, timeline, locator map or interactive teaching tool; '
+              'finds real images in open archives or draws them in your colours; builds and browser-tests the tools; '
+              'numbers, captions and cites everything like your existing figures.',
      'inputs': [{'name': 'reviewer', 'label': 'Second opinion from', 'choices': [['codex', 'Codex'], ['claude', 'Claude']]}],
      'patch': 'figures.patch'},
 ]
-REVIEW_FILES = ['ideasReview.md', 'lessonsReview.md', 'glossaryReview.md', 'figureChoices.md', 'figuresReview.md']
+WORKFLOWS = [w for w in WORKFLOWS if (PACK / w['id'].removeprefix('wb-')).is_dir()]  # editions ship different sets
+REVIEW_FILES = ['ideasReview.md', 'lessonsReview.md', 'glossaryReview.md', 'figureChoices.md', 'figuresReview.md',
+                'toolsReview.md']
 AUTHOR_FILES = {'rules': 'rules.md', 'lenses': 'lenses.md', 'mission': 'mission.md', 'style': 'style.md', 'evidence': 'evidence.md'}
 
 

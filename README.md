@@ -6,7 +6,7 @@ AI workflows that help a teacher grow a workbook from their own beginner lessons
 |---|---|---|
 | **Write intermediate and advanced lessons** (`wb-content`) | deeper lessons built on a section's beginner lessons, written by four independent writer and editor pairs and combined by a final editor | which lesson ideas to write; the finished lessons |
 | **Build the glossary** (`wb-glossary`) | every term a learner needs: marked in the page, defined in the glossary, laddered (first mark, reminders, quiet support), cited, with the rare gold quiz word and its quiz | the finished glossary chart |
-| **Add helper figures** (`wb-figures`) | figures where a picture teaches: real images from open archives, or charts, timelines and maps drawn in your colours, numbered, captioned and cited like your existing figures | which figures to make; the finished figures |
+| **Add helper figures** (`wb-figures`) | figures where a picture teaches, in every category: real images from open archives; charts, diagrams, timelines and comparisons drawn in your colours; locator maps drawn from real map data; and interactive teaching tools, built and tested in a real browser. Numbered, captioned and cited like your existing figures | which figures to make; the finished figures; the finished tools |
 
 Nothing reaches your workbook until you approve it: each workflow ends with a patch that you apply with
 one click, saved as a git commit you can undo.
@@ -53,6 +53,7 @@ Model use is billed to your Claude (and Codex) account. From test runs on real w
 | Glossary, a long section (100+ terms) | about $4 |
 | Glossary, a short section | about $1 to $2 |
 | Figures, eight proposals and three made | about $4 |
+| Figures with one teaching tool and one locator map | about $7 |
 
 The Desk shows each run's running cost on its review page.
 
@@ -62,6 +63,9 @@ The Desk shows each run's running cost on its review page.
 - Archon 0.13.2 or later, signed in to Claude (Claude Code). Codex is optional: choose "Two (Claude only)" or
   "Claude" as the second opinion to run without it.
 - For research: an Exa account is used through its hosted MCP server (sign-in on first use); OpenAlex needs nothing.
+  it is not on the PATH; a Playwright Chromium in `~/.cache/ms-playwright` is found automatically). Without one,
+  the static checks still run and the review page says the browser check was skipped.
+- Locator maps use Natural Earth 1:50m country outlines (public domain), included in `.shared/data/`.
 
 ## Install
 

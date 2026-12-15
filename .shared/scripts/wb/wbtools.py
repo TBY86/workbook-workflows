@@ -803,6 +803,16 @@ def render_figures(d, L):
             L += [f"![{f.get('alt', '')}]({file})", '']
         L += [f"**Caption:** {f.get('caption', '')}", '', f"**Alt text:** {f.get('alt', '')}", '',
               f"**Teaching job:** {f.get('learningJob', '')}", '']
+        if f.get('family') == 'teachingTool':
+            L += [f"**What the student does:** {f.get('idea', '')}", '', f"**Learner action:** {f.get('learnerAction', '')} · "
+                  f"**Without JavaScript / in print:** {f.get('noScriptFallback', '')}", '',
+                  '_Built and tested in this run after you approve it (a separate review page shows it working)._', '']
+        if f.get('mapSpec'):
+            ms = f['mapSpec']
+            L += [f"**Map:** {', '.join(m.get('label', '') for m in ms.get('markers', []))} · shaded: {', '.join(ms.get('highlight', [])) or 'none'}"
+                  f" · drawn from Natural Earth outlines (modern boundaries)", '']
+        if f.get('ribbon'):
+            L += ['**Chronology ribbon:** ' + ' → '.join(f"{e.get('date')} {e.get('subject')}" + (' (current)' if e.get('current') else '') for e in f['ribbon']), '']
         if cit:
             L += [f"**Citation:** {cit.get('credit', '')} · {cit.get('license', '')} · {cit.get('sourcePage', '')}"
                   + (f" — lesson-foot note: {cit.get('footNote')}" if cit.get('footNote') else ''), '']
@@ -1105,6 +1115,8 @@ def cmd_render(a):
         render_ideas(d, L)
     elif a.kind == 'figures':
         render_figures(d, L)
+    elif a.kind in ('interactives', 'interactive-choices'):
+        render_interactives(d, L, choices=a.kind == 'interactive-choices')
     else:
         items = json.loads(read(d / 'items.json'))
         chk = json.loads(read(d / 'itemsCheck.json')) if (d / 'itemsCheck.json').exists() else {'findings': []}
@@ -1372,8 +1384,11 @@ def integrate_check_figures(a):
     imgdir = inv['imageDir'].rstrip('/') + '/'
     changed = [c for c in subprocess.run(['git', '-C', str(root), 'diff', '--name-only'], capture_output=True, text=True).stdout.split('\n') if c]
     untracked = subprocess.run(['git', '-C', str(root), 'ls-files', '-o', '--exclude-standard'], capture_output=True, text=True).stdout.split()
-    errors = [{'issue': f'only the workbook HTML may change; also changed: {c}'} for c in changed if c != HTML_NAME]
-    errors += [{'issue': f'new file outside {imgdir}: {u}'} for u in untracked if not u.startswith(imgdir)]
+    # Teaching tools approved in this run were placed by fx-stage --keep: their files and numbers belong here too.
+    fx = json.loads(read(d / 'interactives.json')).get('items', []) if (d / 'interactives.json').exists() else []
+    fx_files = {f.get('to') for it in fx for f in it.get('files', [])}
+    errors = [{'issue': f'only the workbook HTML may change; also changed: {c}'} for c in changed if c != HTML_NAME and c not in fx_files]
+    errors += [{'issue': f'new file outside {imgdir}: {u}'} for u in untracked if not u.startswith(imgdir) and u not in fx_files]
     before = subprocess.run(['git', '-C', str(root), 'show', f'HEAD:{HTML_NAME}'], capture_output=True, text=True).stdout
     after = read(root / HTML_NAME)
     target = spec['sectionId']
@@ -1386,8 +1401,8 @@ def integrate_check_figures(a):
         if visible(strip_figures(before[slice(*sb[target])])) != visible(strip_figures(after[slice(*sa[target])])):
             errors.append({'issue': f'lesson text in {target} changed; figures may only add figures and citation notes'})
         errors += [{'issue': 'markup: ' + p} for p in tag_balance(after[slice(*sa[target])])]
-    for f in spec.get('figures', []):
-        if f'<span class="figNum">{f.get("figNum")}</span>' not in after:
+    for f in spec.get('figures', []) + fx:
+        if f.get('figNum') and f'<span class="figNum">{f.get("figNum")}</span>' not in after:
             errors.append({'issue': f"{f.get('figNum')} is not in the HTML"})
         cid = (f.get('citation') or {}).get('id')
         if (f.get('citation') or {}).get('footNote') and f'id="{cid}"' not in after:
@@ -1401,18 +1416,19 @@ def integrate_check_figures(a):
         dup = sorted({v for v in vals if vals.count(v) > 1 and old.count(v) < vals.count(v)})
         if dup:
             errors.append({'issue': f'duplicate id values introduced: {dup[:10]}'})
-    new_imgs = [u for u in untracked if u.startswith(imgdir)]
+    new_imgs = [u for u in untracked if u.startswith(imgdir) or u in fx_files]
+    placed_fx = [c for c in changed if c in fx_files and c not in new_imgs]
     if new_imgs:
         subprocess.run(['git', '-C', str(root), 'add', '-N', '--', *new_imgs], check=True)
-    patch = subprocess.run(['git', '-C', str(root), 'diff', '--binary', '--', HTML_NAME, *new_imgs], capture_output=True, text=True).stdout
+    patch = subprocess.run(['git', '-C', str(root), 'diff', '--binary', '--', HTML_NAME, *new_imgs, *placed_fx], capture_output=True, text=True).stdout
     (d / 'figures.patch').write_text(patch, encoding='utf-8')
-    out = {'errors': errors, 'newImages': new_imgs, 'patchLines': patch.count('\n')}
+    out = {'errors': errors, 'newImages': new_imgs, 'newToolFiles': placed_fx, 'patchLines': patch.count('\n')}
     dump(out, d / 'integrateCheck.json')
     if a.restore:
-        if new_imgs:
-            subprocess.run(['git', '-C', str(root), 'reset', '-q', '--', *new_imgs], check=True)
+        if new_imgs or placed_fx:
+            subprocess.run(['git', '-C', str(root), 'reset', '-q', '--', *new_imgs, *placed_fx], check=True)
         subprocess.run(['git', '-C', str(root), 'checkout', '--', '.'], check=True)
-        for u in untracked:
+        for u in set(untracked) | set(placed_fx):
             Path(root, u).unlink(missing_ok=True)
     print(json.dumps({'errors': len(errors), 'newImages': len(new_imgs), 'patchLines': out['patchLines']}))
     sys.exit(1 if errors and a.strict else 0)
@@ -1517,6 +1533,648 @@ def render_lessons(d, L):
             L += ['', '**Automatic checks (advisory):** ' + ' · '.join(notes)]
 
 
+# ---------------------------------------------------------------- geography locator maps (GL figures)
+
+GL_PALETTE = {'water': '#dbe8e6', 'land': '#e0cdb0', 'border': '#b9a58a', 'highlight': '#e8a544', 'highlightStroke': '#b0702a',
+              'grid': '#b9cfcc', 'box': '#fff8ea', 'boxStroke': '#d4b88c', 'ink': '#5a2f1e', 'sea': '#4f8a96',
+              'country': '#8a7d70', 'frame': '#c9b9a4', 'page': '#fff8ee'}
+
+
+def gl_project(lon, lat, lon0, lat0):
+    from math import radians, sin, cos
+    l, p, l0, p0 = radians(lon), radians(lat), radians(lon0), radians(lat0)
+    cosc = sin(p0) * sin(p) + cos(p0) * cos(p) * cos(l - l0)
+    return cos(p) * sin(l - l0), cos(p0) * sin(p) - sin(p0) * cos(p) * cos(l - l0), cosc
+
+
+def cmd_gl_map(a):
+    """Draw a geography locator map (orthographic, modern boundaries) from a small spec, as SVG."""
+    from html import escape as esc
+    spec = json.loads(read(Path(a.spec)))
+    data = json.loads(read(HERE.parent.parent / 'data' / 'countries50m.json'))
+    W, H = int(spec.get('width', 900)), int(spec.get('height', 460))
+    pal = {**GL_PALETTE, **spec.get('palette', {})}
+    west, south, east, north = spec['extent']
+    lon0, lat0 = spec.get('center') or ((west + east) / 2, (south + north) / 2)
+    # Fit the extent's outline into the frame.
+    pts = [gl_project(west + (east - west) * i / 40, lat, lon0, lat0) for lat in (south, north) for i in range(41)]
+    pts += [gl_project(lon, south + (north - south) * i / 40, lon0, lat0) for lon in (west, east) for i in range(41)]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    pad = 18
+    k = min((W - 2 * pad) / (max(xs) - min(xs)), (H - 2 * pad) / (max(ys) - min(ys)))
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+
+    def xy(lon, lat):
+        x, y, c = gl_project(lon, lat, lon0, lat0)
+        return W / 2 + (x - cx) * k, H / 2 - (y - cy) * k, c
+
+    def path_of(rings):
+        out = []
+        for ring in rings:
+            seg, last = [], None
+            for lon, lat in ring:
+                x, y, c = xy(lon, lat)
+                if c < 0:
+                    continue
+                if last and abs(x - last[0]) < 1.1 and abs(y - last[1]) < 1.1:
+                    continue
+                seg.append((x, y))
+                last = (x, y)
+            if len(seg) > 2:
+                bx = [p[0] for p in seg]; by = [p[1] for p in seg]
+                if max(bx) < -20 or min(bx) > W + 20 or max(by) < -20 or min(by) > H + 20:
+                    continue  # wholly outside the frame
+                out.append('M' + 'L'.join(f'{x:.0f},{y:.0f}' for x, y in seg) + 'Z')
+        return ''.join(out)
+
+    def inside(x, y, m=0):
+        return -m <= x <= W + m and -m <= y <= H + m
+    hi = set(spec.get('highlight', []))
+    land, high = [], []
+    for c in data['countries']:
+        d_ = ''.join(path_of(poly) for poly in c['polys'])
+        if not d_:
+            continue
+        (high if c['a3'] in hi else land).append(f'<path d="{d_}"/>')
+    grid = []
+    step = spec.get('gridStep', 10)
+    for lon in range(-180, 181, step):
+        grid.append(path_of([[(lon, la / 2) for la in range(-170, 171)]]).replace('Z', ''))
+    for lat in range(-80, 81, step):
+        grid.append(path_of([[(lo / 2, lat) for lo in range(-360, 361)]]).replace('Z', ''))
+    font = "font-family=\"Quicksand, 'Helvetica Neue', Arial, sans-serif\""
+    tw = lambda s, size: len(s) * size * 0.56
+    labels = []
+    for sea in spec.get('seaLabels', []):
+        x, y, c = xy(sea['lon'], sea['lat'])
+        if c >= 0 and inside(x, y):
+            labels.append(f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="middle" font-size="19" font-style="italic" font-family="Georgia, serif" fill="{pal["sea"]}">{esc(sea["text"])}</text>')
+    names = {c['a3']: c for c in data['countries']}
+    for code in spec.get('countryLabels', []):
+        c = names.get(code)
+        if not c:
+            continue
+        x, y, cc = xy(*c['label'])
+        if cc >= 0 and inside(x, y, -20):
+            labels.append(f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="middle" font-size="16" letter-spacing="1" {font} fill="{pal["country"]}">{esc(c["name"].upper())}</text>')
+    for reg in spec.get('regionLabels', []):
+        x, y, c = xy(reg['lon'], reg['lat'])
+        if c >= 0 and inside(x, y):
+            labels.append(f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="middle" font-size="16" letter-spacing="1" {font} fill="{pal["country"]}">{esc(reg["text"])}</text>')
+    marks, problems, boxes, dots = [], [], [], []
+    for m in spec.get('markers', []):
+        x, y, c = xy(m['lon'], m['lat'])
+        if c >= 0:
+            dots.append((x, y, m.get('label', '')))
+    for m in spec.get('markers', []):
+        x, y, c = xy(m['lon'], m['lat'])
+        if c < 0 or not inside(x, y):
+            problems.append(f"marker {m.get('label')!r} is outside the map")
+            continue
+        marks.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="8" fill="#fff" stroke="{pal["ink"]}" stroke-width="1.5"/><circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{pal["ink"]}"/>')
+        if m.get('label'):
+            bw, bh = tw(m['label'], 19) + 20, 36
+            bx, by = x + m.get('dx', 30), y + m.get('dy', -50)
+            bx, by = min(max(bx, 6), W - bw - 6), min(max(by, 6), H - bh - 6)
+            for ox, oy, ol in dots:
+                if bx - 9 < ox < bx + bw + 9 and by - 9 < oy < by + bh + 9:
+                    problems.append(f"label {m['label']!r} covers the marker for {ol!r}: change its dx/dy")
+            for b in boxes:
+                if bx < b[0] + b[2] and b[0] < bx + bw and by < b[1] + b[3] and b[1] < by + bh:
+                    problems.append(f"label {m['label']!r} overlaps label {b[4]!r}: change its dx/dy")
+            boxes.append((bx, by, bw, bh, m['label']))
+            ex, ey = (bx + bw / 2, by + bh) if by + bh < y else (bx + bw / 2, by)
+            marks.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{pal["ink"]}" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>')
+            marks.append(f'<rect x="{bx:.0f}" y="{by:.0f}" width="{bw:.0f}" height="{bh}" rx="4" fill="{pal["box"]}" stroke="{pal["boxStroke"]}" stroke-width="1.5"/>'
+                         f'<text x="{bx + bw / 2:.0f}" y="{by + 25:.0f}" text-anchor="middle" font-size="19" font-weight="700" {font} fill="{pal["ink"]}">{esc(m["label"])}</text>')
+    head = []
+    if spec.get('title'):
+        t = spec['title']
+        bw = len(t) * 22 * 0.72 + 30
+        head.append(f'<rect x="24" y="32" width="{bw:.0f}" height="38" rx="4" fill="{pal["box"]}" stroke="{pal["boxStroke"]}" stroke-width="1"/>'
+                    f'<text x="{24 + bw / 2:.0f}" y="59" text-anchor="middle" font-size="22" font-weight="700" letter-spacing="1" {font} fill="{pal["ink"]}">{esc(t)}</text>')
+    if spec.get('legend'):
+        t = '■  ' + spec['legend']
+        bw = tw(t, 15) + 20
+        head.append(f'<rect x="{W - bw - 18:.0f}" y="{H - 48}" width="{bw:.0f}" height="30" rx="3" fill="{pal["box"]}" stroke="{pal["boxStroke"]}" stroke-width="1"/>'
+                    f'<text x="{W - bw / 2 - 18:.0f}" y="{H - 28}" text-anchor="middle" font-size="15" {font} fill="{pal["ink"]}">{esc(t)}</text>')
+    title = spec.get('alt') or spec.get('title') or 'Locator map'
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img">'
+           f'<title>{esc(spec.get("title") or "Locator map")}</title><desc>{esc(title)}. Modern boundaries; map data: Natural Earth (public domain).</desc>'
+           f'<defs><clipPath id="glFrame"><rect x="0" y="0" width="{W}" height="{H}"/></clipPath></defs>'
+           f'<rect width="{W}" height="{H}" fill="{pal["water"]}"/><g clip-path="url(#glFrame)">'
+           f'<g fill="none" stroke="{pal["grid"]}" stroke-width="0.8">' + ''.join(f'<path d="{g}"/>' for g in grid if g) + '</g>'
+           f'<g fill="{pal["land"]}" stroke="{pal["border"]}" stroke-width="0.8" stroke-linejoin="round">' + ''.join(land) + '</g>'
+           f'<g fill="{pal["highlight"]}" stroke="{pal["highlightStroke"]}" stroke-width="3.5" stroke-linejoin="round">' + ''.join(high) + '</g>'
+           f'<g fill="{pal["highlight"]}" stroke="{pal["highlight"]}" stroke-width="0.6">' + ''.join(high) + '</g>'
+           + ''.join(labels) + ''.join(marks) + ''.join(head) +
+           f'</g><rect x="0.75" y="0.75" width="{W - 1.5}" height="{H - 1.5}" fill="none" stroke="{pal["frame"]}" stroke-width="1.5"/></svg>')
+    Path(a.out).write_text(svg, encoding='utf-8')
+    print(json.dumps({'out': a.out, 'bytes': len(svg), 'problems': problems, 'highlighted': sorted(hi & set(names))}))
+    if problems:
+        sys.exit(1)
+
+
+# ---------------------------------------------------------------- teaching tools and Fire Finds
+# Both are "interactives": markup placed in a lesson plus new code files. A model builds them into the run's
+# artifacts; these commands check them (statically and in a real browser), show them, and place them.
+
+FX_TYPES = {'tools': ('teachingTool',), 'firefinds': ('informationDiscovery', 'hiddenLesson', 'game')}
+FX_EXT = ('.js', '.css', '.html', '.svg', '.png', '.webp', '.jpg', '.jpeg', '.json', '.woff2', '.ttf', '.mp3', '.ogg', '.md', '.txt')
+FX_LIBS = re.compile(r'(?i)\b(three(\.min)?\.js|gsap|jquery|pixi|phaser|babylon|anime(\.min)?\.js|lottie)\b')
+FX_DOC_GLOBS = ('**/*FireFind*Standard*.md', '**/*GameAnimation*Standard*.md', '**/teachingToolCribSource.md',
+                '**/interactiveLearningEnvironment/README.md', '**/ceremonies/README.md', 'fireFinds/README.md',
+                '**/*SemanticWebCodingStandard*.md', '**/*CitationAndSourceEvidenceStandard*.md')
+
+
+def fx_dirs(cfg):
+    tools = cfg.get('teachingToolsDir') or ('teachingToolsCrib' if Path('teachingToolsCrib').is_dir() else 'teachingTools')
+    return {'tools': tools.rstrip('/'), 'firefinds': (cfg.get('fireFindsDir') or 'fireFinds').rstrip('/')}
+
+
+def fx_code_files():
+    return [p for p in Path('.').glob('**/*.js') if not set(p.parts) & {'node_modules', '.git', 'vendor', '.archon'}]
+
+
+def cmd_fx_extract(a):
+    """What the section and the workbook already have: interactives, engines, load order, house docs."""
+    cfg = load_config()
+    doc = read(Path(HTML_NAME))
+    sid, sa, sb = find_section(doc, a.section)
+    les = lessons_in(doc, sa, sb)
+    allnums = [n.strip() for n in re.findall(r'<span class="figNum">([^<]+)</span>', doc)]
+    known = [m.group(1) for m in (FIGNUM.match(n) for n in allnums) if m]
+    prefix = cfg.get('figurePrefix') or (max(set(known), key=known.count) if known else 'FIG')
+    js = {str(p): read(p) for p in fx_code_files()}
+    alljs = '\n'.join(js.values())
+    dirs = fx_dirs(cfg)
+    existing = []
+    for kind, root in dirs.items():
+        for d in sorted(Path(root).iterdir()) if Path(root).is_dir() else []:
+            if d.is_dir():
+                readme = next((x for x in sorted(d.glob('*.md'))), None)
+                existing.append({'kind': kind, 'dir': str(d), 'files': sorted(str(x) for x in d.rglob('*') if x.is_file() and x.suffix in ('.js', '.css', '.html', '.md'))[:20],
+                                 'readme': str(readme) if readme else ''})
+    out = Path(a.out)
+    docs = out / 'brief' / 'interactive'
+    docs.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for g in FX_DOC_GLOBS:
+        for p in sorted(Path('.').glob(g)):
+            if '.git' in p.parts or 'node_modules' in p.parts:
+                continue
+            name = p.name if p.name.lower() != 'readme.md' else f'{p.parent.name}_README.md'
+            dst = docs / name
+            if not dst.exists():
+                shutil.copyfile(p, dst)
+                copied.append({'file': f'brief/interactive/{name}', 'from': str(p)})
+    res = {
+        'kind': a.kind, 'sectionId': sid, 'figurePrefix': prefix, 'allFigureNumbers': allnums,
+        'lessons': [{'lessonId': l['lessonId'], 'level': l['level'], 'title': l['title']} for l in les],
+        'sectionInteractives': [f for f in figures_in(doc, sa, sb, les) if re.search(r'-(TT|FF)-', f['figNum'])],
+        'sectionFireFindMarkup': len(re.findall(r'fireFindBadge|data-fireFind=', doc[sa:sb])),
+        'dirs': dirs, 'existing': existing,
+        'engines': {
+            'teachingToolEnvironment': 'data-teachingToolEnvironment' in doc,
+            'fireFindsHost': 'data-fireFindsHost' in doc,
+            'fireFindCeremony': 'workbookFireFindCeremony' in alljs,
+            'xpLedger': 'workbookXpLedger' in alljs,
+        },
+        'usedActivityIds': sorted(set(re.findall(r"activityId\s*:\s*['\"]([^'\"]+)['\"]", alljs))),
+        'usedGameIds': sorted(set(re.findall(r"FireFinds\.register\(\s*['\"]([^'\"]+)['\"]", alljs)) | set(re.findall(r'data-fireFind="([^"]+)"', doc))),
+        'xpAmountsInUse': sorted({int(x) for x in re.findall(r'\bxp\s*:\s*(\d+)', alljs)}),
+        'stylesheets': re.findall(r'<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"', doc),
+        'scripts': re.findall(r'<script\b[^>]*src="([^"]+)"', doc),
+        'houseDocs': copied,
+    }
+    dump(res, out / 'interactives.inventory.json')
+    print(json.dumps({'section': sid, 'existing': len(existing), 'engines': res['engines'], 'houseDocs': len(copied)}))
+
+
+def cmd_fx_split(a):
+    """After the author picks figures: teaching tools go to interactives.json, the rest stay in figures.json."""
+    d = Path(a.dir)
+    spec = json.loads(read(d / 'figures.json'))
+    figs = spec.get('figures', [])
+    tools = [f for f in figs if f.get('family') == 'teachingTool']
+    spec['figures'] = [f for f in figs if f.get('family') != 'teachingTool']
+    dump(spec, d / 'figures.json')
+    items = [{'id': f.get('id'), 'type': 'teachingTool', 'title': f.get('title') or f.get('caption', '')[:80], 'figNum': f.get('figNum'),
+              'lessonId': f.get('lessonId'), 'placement': 'after', 'afterPid': f.get('afterPid'),
+              'teachingJob': f.get('learningJob') or f.get('teachingJob', ''), 'idea': f.get('idea') or f.get('drawingBrief') or '',
+              'learnerAction': f.get('learnerAction', ''), 'noScriptFallback': f.get('noScriptFallback', ''), 'caption': f.get('caption', '')}
+             for f in tools]
+    dump({'kind': 'tools', 'sectionId': spec.get('sectionId'), 'items': items}, d / 'interactives.json')
+    print(json.dumps({'figures': len(spec['figures']), 'tools': len(items)}))
+
+
+def fx_blocks(doc, sid):
+    _, sa, sb = find_section(doc, sid)
+    les = lessons_in(doc, sa, sb)
+    return les, blocks_in(doc, sa, sb, les), sa, sb
+
+
+def fx_apply(doc, items, d, sid, sec_json=None):
+    """Return (new HTML, [(src, dst)], problems). Inserts each item's snippet and its stylesheet and script tags."""
+    les, blocks, sa, sb = fx_blocks(doc, sid)
+    paras = {p['pid']: p['text'] for s in (sec_json or {}).get('sections', []) for p in s.get('paragraphs', [])}
+    bmap = {b['pid']: b for b in blocks}
+    edits, files, problems, styles, scripts = [], [], [], [], []
+    for it in items:
+        sn = d / it.get('snippet', '')
+        if not it.get('snippet') or not sn.is_file():
+            problems.append((it.get('id'), f"snippet file {it.get('snippet')!r} is missing"))
+            continue
+        snip = read(sn).strip()
+        pl = it.get('placement', 'after')
+        if pl == 'after':
+            b = bmap.get(it.get('afterPid'))
+            if not b:
+                problems.append((it.get('id'), f"afterPid {it.get('afterPid')!r} is not a paragraph of {sid}"))
+                continue
+            if paras and it['afterPid'] in paras and paras[it['afterPid']] != b['text']:
+                problems.append((it.get('id'), f"{it['afterPid']} no longer matches the extracted text; the workbook changed"))
+                continue
+            # After the paragraph's own closing tag; if it sits inside a figure caption or list, after that container.
+            end = b['end']
+            for cont in ('figure', 'ul', 'ol', 'table', 'blockquote', 'dl'):
+                m = None
+                for m_ in re.finditer(rf'<{cont}\b', doc[sa:b['start']]):
+                    m = m_
+                if m and match_close(doc, sa + m.start(), cont) > b['start']:
+                    end = max(end, match_close(doc, sa + m.start(), cont))
+            edits.append((end, end, '\n' + snip + '\n', it))
+        elif pl == 'lessonEnd':
+            l = next((x for x in les if x['lessonId'] == it.get('lessonId')), None)
+            if not l:
+                problems.append((it.get('id'), f"lessonId {it.get('lessonId')!r} is not in {sid}"))
+                continue
+            tag = re.match(r'<(\w+)', doc[l['start']:]).group(1)
+            at = l['end'] - len(f'</{tag}>')
+            edits.append((at, at, '\n' + snip + '\n', it))
+        elif pl == 'wrapFigure':
+            m = re.search(rf'<span class="figNum">{re.escape(it.get("hostFigure", "~"))}</span>', doc[sa:sb])
+            if not m:
+                problems.append((it.get('id'), f"hostFigure {it.get('hostFigure')!r} is not in {sid}"))
+                continue
+            fs_ = doc.rfind('<figure', sa, sa + m.start())
+            fe = match_close(doc, fs_, 'figure')
+            old = doc[fs_:fe]
+            for src in re.findall(r'src="([^"]+)"', old):
+                if f'src="{src}"' not in snip:
+                    problems.append((it.get('id'), f'wrapping {it["hostFigure"]} must keep its image {src}'))
+            cap = re.search(r'<figcaption[^>]*>(.*?)</figcaption>', old, re.S)
+            ncap = re.search(r'<figcaption[^>]*>(.*?)</figcaption>', snip, re.S)
+            if cap and (not ncap or plain(cap.group(1)) != plain(ncap.group(1))):
+                problems.append((it.get('id'), f'wrapping {it["hostFigure"]} must keep its caption word for word'))
+            edits.append((fs_, fe, snip, it))
+        else:
+            problems.append((it.get('id'), f'placement must be after, lessonEnd or wrapFigure, not {pl!r}'))
+            continue
+        for f in it.get('files', []):
+            files.append((d / f.get('from', ''), f.get('to', ''), it.get('id')))
+        styles += [(s, it) for s in it.get('styles', [])]
+        scripts += [(s, it) for s in it.get('scripts', [])]
+    spans = sorted(edits, key=lambda e: e[0])
+    for x, y in zip(spans, spans[1:]):
+        if y[0] < x[1]:
+            problems.append((y[3].get('id'), f"overlaps {x[3].get('id')} (both replace the same markup)"))
+    out = doc
+    for s, e, txt, _ in sorted(edits, key=lambda e: e[0], reverse=True):
+        out = out[:s] + txt + out[e:]
+    for href, it in styles:
+        if f'href="{href}"' in out:
+            continue
+        tag = f'<link rel="stylesheet" href="{href}">'
+        anchor = it.get('styleAfter')
+        m = re.search(rf'<link\b[^>]*href="{re.escape(anchor)}"[^>]*>', out) if anchor else None
+        out = out[:m.end()] + '\n    ' + tag + out[m.end():] if m else out.replace('</head>', f'    {tag}\n</head>', 1)
+    for src, it in scripts:
+        if f'src="{src}"' in out:
+            continue
+        tag = f'<script src="{src}"></script>'
+        anchor = it.get('scriptBefore')
+        m = re.search(rf'<script\b[^>]*src="{re.escape(anchor)}"[^>]*>\s*</script>', out) if anchor else None
+        if anchor and not m:
+            problems.append((it.get('id'), f'scriptBefore {anchor!r} is not a script in the workbook'))
+        i = m.start() if m else out.rfind('</body>')
+        out = out[:i] + tag + '\n        ' + out[i:]
+    return out, files, problems
+
+
+def fx_overlay(root, tmp, html_text, files):
+    """A copy of the workbook for the browser: symlinks to everything, a real HTML file and the new files."""
+    root, tmp = Path(root).resolve(), Path(tmp)
+    for p in root.iterdir():
+        if p.name != '.git':
+            (tmp / p.name).symlink_to(p)
+
+    def materialize(rel_dir):
+        cur = tmp
+        for part in Path(rel_dir).parts:
+            nxt = cur / part
+            if nxt.is_symlink():
+                real = nxt.resolve()
+                nxt.unlink()
+                nxt.mkdir()
+                for c in real.iterdir():
+                    (nxt / c.name).symlink_to(c)
+            elif not nxt.exists():
+                nxt.mkdir()
+            cur = nxt
+    for src, dst, _ in files:
+        if dst and src.is_file():
+            materialize(Path(dst).parent)
+            t = tmp / dst
+            if t.is_symlink():
+                t.unlink()
+            shutil.copyfile(src, t)
+    h = tmp / HTML_NAME
+    if h.is_symlink():
+        h.unlink()
+    h.write_text(html_text, encoding='utf-8')
+
+
+def fx_static(it, kind, inv, root_doc, d):
+    """Static findings for one item: numbering, markup contract, files, code."""
+    errs, warns = [], []
+    sid_num = inv['sectionId'].replace('section', '')
+    t = it.get('type')
+    if t not in FX_TYPES[kind]:
+        errs.append(f'type must be one of {FX_TYPES[kind]}')
+    num = (it.get('figNum') or '').strip()
+    want_tag = 'TT' if t == 'teachingTool' else 'FF'
+    if t == 'informationDiscovery':
+        if num:
+            errs.append('information-only discoveries get no figure number (house rule); remove figNum')
+    else:
+        m = FIGNUM.match(num)
+        if not m:
+            errs.append(f'figNum {num!r} must look like "Fig. {inv["figurePrefix"]}-{want_tag}-{sid_num}.1.a"')
+        else:
+            if m.group(1) != inv['figurePrefix']:
+                errs.append(f'figNum prefix must be {inv["figurePrefix"]}')
+            if m.group(2) != want_tag:
+                errs.append(f'a {t} is numbered {inv["figurePrefix"]}-{want_tag}-…')
+            if m.group(3).split('.')[0] != sid_num:
+                errs.append(f'figNum must be in section {sid_num}')
+            if num in inv['allFigureNumbers']:
+                errs.append(f'{num} is already used in the workbook')
+    snip_p = d / it.get('snippet', '~')
+    snip = read(snip_p) if snip_p.is_file() else ''
+    if snip:
+        errs += ['markup: ' + p for p in tag_balance(snip)]
+        if re.search(r'<script\b', snip, re.I):
+            errs.append('no <script> in the snippet; code goes in the item\'s files')
+        if re.search(r'\son[a-z]+\s*=', snip, re.I):
+            errs.append('no inline event handlers (onclick=…) in the snippet')
+        if num and f'<span class="figNum">{num}</span>' not in snip:
+            errs.append(f'the snippet must show <span class="figNum">{num}</span> in its caption')
+        ids = re.findall(r'\sid="([^"]+)"', snip)
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            errs.append(f'duplicate ids inside the snippet: {dup}')
+        clash = sorted(set(ids) & set(re.findall(r'\sid="([^"]+)"', root_doc)))
+        if clash and it.get('placement') != 'wrapFigure':
+            errs.append(f'ids already used in the workbook: {clash[:8]}')
+        if t == 'teachingTool' and inv['engines'].get('teachingToolEnvironment'):
+            fm = re.match(r'\s*<figure\b([^>]*)>', snip)
+            if not fm or 'data-teachingToolEnvironment="v1"' not in fm.group(1):
+                errs.append('a teaching tool is a <figure data-teachingToolEnvironment="v1" …> (shared workspace contract)')
+            else:
+                inner = snip[fm.end():snip.rfind('</figure>')]
+                tops = re.findall(r'<(section|figcaption)\b', re.sub(r'<(section|figcaption)\b.*?</\1>', lambda x: f'<{x.group(1)}>', inner, flags=re.S))
+                if tops.count('section') != 1 or tops.count('figcaption') != 1:
+                    errs.append('the tool figure needs exactly one direct child <section> and one <figcaption>')
+        for img in re.findall(r'<img\b[^>]*>', snip):
+            if 'alt=' not in img:
+                errs.append('every <img> needs alt text (alt="" only for decoration)')
+        for btn in re.findall(r'<button\b[^>]*>(.*?)</button>', snip, re.S):
+            pass
+        if re.search(r'<button\b(?![^>]*aria-label)[^>]*>\s*(<img[^>]*alt=""[^>]*>|<span[^>]*aria-hidden="true"[^>]*>.*?</span>)?\s*</button>', snip, re.S):
+            errs.append('a button has no accessible name (add text or aria-label)')
+    roots = (inv['dirs'][kind] + '/', f"images/{inv['sectionId']}/")
+    code = ''
+    for f in it.get('files', []):
+        src, dst = d / f.get('from', '~'), f.get('to', '')
+        if not src.is_file():
+            errs.append(f"file {f.get('from')!r} is missing from the run's artifacts")
+            continue
+        if not dst.startswith(roots) or '..' in dst:
+            errs.append(f'{dst!r} must go under {roots[0]} (or {roots[1]} for images)')
+        if Path(dst).exists():
+            errs.append(f'{dst} already exists in the workbook; new interactives add new files only')
+        if Path(dst).suffix.lower() not in FX_EXT:
+            errs.append(f'{dst}: file type not allowed')
+        if FX_LIBS.search(dst):
+            errs.append(f'{dst}: no third-party animation or UI libraries (house standard)')
+        if src.stat().st_size > 2_500_000:
+            warns.append(f'{dst} is {src.stat().st_size // 1000} kB; keep assets small')
+        if dst.endswith('.js'):
+            r = subprocess.run(['node', '--check', str(src)], capture_output=True, text=True)
+            if r.returncode:
+                errs.append(f'{dst}: JavaScript syntax error: ' + r.stderr.strip().split('\n')[-1][:200])
+            c = read(src)
+            code += c
+            if re.search(r'^\s*(import|export)\s', c, re.M):
+                errs.append(f'{dst}: the workbook loads classic scripts; no import/export')
+            if re.search(r'\beval\(|new Function\(|document\.write\(', c):
+                errs.append(f'{dst}: no eval, new Function or document.write')
+            if re.search(r'''(fetch|import)\(\s*['"]https?://|src\s*=\s*['"]https?://''', c):
+                errs.append(f'{dst}: no code or data loaded from the internet')
+            if 'localStorage' in c and inv['engines'].get('xpLedger'):
+                warns.append(f'{dst}: uses localStorage directly; progress and XP belong to the workbook\'s ledger')
+        if dst.endswith('.css'):
+            c = read(src)
+            code += c
+            if re.search(r'@import\s+url\(\s*["\']?https?://', c):
+                errs.append(f'{dst}: no stylesheets from the internet')
+    for s in it.get('styles', []) + it.get('scripts', []):
+        if s not in [f.get('to') for f in it.get('files', [])] and not Path(s).exists():
+            errs.append(f'{s} is loaded but is neither a new file nor in the workbook')
+    if re.search(r'@keyframes|\.animate\(|requestAnimationFrame|transition\s*:', code) and 'prefers-reduced-motion' not in code:
+        errs.append('it animates but never checks prefers-reduced-motion')
+    if kind == 'firefinds' and inv['engines'].get('fireFindCeremony') and t in ('game', 'hiddenLesson', 'informationDiscovery'):
+        if not re.search(r'workbookFireFindCeremony\.register|fireFindsYeshuasSevenSigns\.register', code):
+            errs.append('a Fire Find registers its emblem with workbookFireFindCeremony.register, or a wrapper of it such as fireFindsYeshuasSevenSigns.register (house ceremony API)')
+        if inv['engines'].get('xpLedger') and 'registerPolicy' not in code:
+            errs.append('a Fire Find registers its XP policy with workbookXpLedger.registerPolicy first')
+        for aid in re.findall(r"activityId\s*:\s*['\"]([^'\"]+)['\"]", code):
+            if aid in inv['usedActivityIds']:
+                errs.append(f'activityId {aid!r} is already used; each Fire Find needs its own')
+    if kind == 'firefinds' and t == 'game' and inv['engines'].get('fireFindsHost'):
+        gids = re.findall(r"FireFinds\.register\(\s*['\"]([^'\"]+)['\"]", code)
+        if not gids:
+            errs.append('a game registers with FireFinds.register(gameId, game) (shared field-trip lifecycle)')
+        errs += [f'game id {g!r} is already used' for g in gids if g in inv['usedGameIds']]
+    for k in ('teachingJob', 'noScriptFallback'):
+        if not (it.get(k) or '').strip():
+            errs.append(f'{k} is empty')
+    if not it.get('selector'):
+        errs.append('selector is empty (how the checker finds it on the page)')
+    return errs, warns
+
+
+def cmd_fx_check(a):
+    d = Path(a.dir)
+    spec = json.loads(read(d / 'interactives.json'))
+    inv = json.loads(read(d / 'interactives.inventory.json'))
+    sec = json.loads(read(d / 'section.json')) if (d / 'section.json').exists() else None
+    kind = spec.get('kind') or inv['kind']
+    doc = read(Path(HTML_NAME))
+    items = spec.get('items', [])
+    findings = []
+    ids = [i.get('id') for i in items]
+    nums = [i.get('figNum') for i in items if i.get('figNum')]
+    for x in sorted({i for i in ids if ids.count(i) > 1}):
+        findings.append({'id': x, 'severity': 'error', 'issue': 'id used twice'})
+    for x in sorted({n for n in nums if nums.count(n) > 1}):
+        findings.append({'id': '*', 'severity': 'error', 'issue': f'{x} used twice'})
+    for it in items:
+        e, w = fx_static(it, kind, inv, doc, d)
+        findings += [{'id': it.get('id'), 'severity': 'error', 'issue': x} for x in e]
+        findings += [{'id': it.get('id'), 'severity': 'warn', 'issue': x} for x in w]
+    new_html, files, problems = fx_apply(doc, items, d, inv['sectionId'], sec)
+    findings += [{'id': i, 'severity': 'error', 'issue': p} for i, p in problems]
+    browser = {'available': False, 'why': 'skipped: fix the errors above first'}
+    shots = d / 'shots'
+    if not any(f['severity'] == 'error' for f in findings) and not a.no_browser:
+        shutil.rmtree(shots, ignore_errors=True)
+        bc = HERE / 'browserCheck.mjs'
+        with tempfile.TemporaryDirectory(prefix='wbFx') as tmp:
+            base_spec = Path(tmp) / 'base.json'
+            base_spec.write_text(json.dumps({'root': str(Path('.').resolve()), 'page': HTML_NAME, 'shots': str(Path(tmp) / 'baseShots'), 'targets': []}))
+            subprocess.run(['node', str(bc), str(base_spec), str(Path(tmp) / 'base.out.json')], timeout=300)
+            base = json.loads(read(Path(tmp) / 'base.out.json'))
+            ov = Path(tmp) / 'site'
+            ov.mkdir()
+            fx_overlay('.', ov, new_html, files)
+            run_spec = Path(tmp) / 'run.json'
+            run_spec.write_text(json.dumps({'root': str(ov), 'page': HTML_NAME, 'shots': str(shots), 'baselineErrors': base.get('pageErrors', []),
+                                            'targets': [{'id': it['id'], 'selector': it.get('selector'), 'clicks': it.get('clicks', []), 'asserts': it.get('asserts', [])} for it in items]}))
+            subprocess.run(['node', str(bc), str(run_spec), str(d / 'browserCheck.json')], timeout=600)
+            browser = json.loads(read(d / 'browserCheck.json'))
+        if browser.get('crashed'):
+            findings.append({'id': '*', 'severity': 'warn', 'issue': 'browser check crashed: ' + browser['crashed'].split('\n')[0]})
+        elif browser.get('available'):
+            for e in browser.get('newPageErrors', []):
+                findings.append({'id': '*', 'severity': 'error', 'issue': 'page error after placing the interactives: ' + e})
+            for it in items:
+                r = browser.get('targets', {}).get(it['id'], {})
+                if not r.get('found'):
+                    findings.append({'id': it['id'], 'severity': 'error', 'issue': f"selector {it.get('selector')!r} matches nothing on the page"})
+                    continue
+                if not r.get('size') or 0 in r['size']:
+                    findings.append({'id': it['id'], 'severity': 'error', 'issue': 'renders with no size on the page' + (': ' + ' < '.join(r.get('hiddenBy', [])[:3]) if r.get('hiddenBy') else '')})
+                if r.get('coveredBy'):
+                    findings.append({'id': it['id'], 'severity': 'error', 'issue': 'other page elements are drawn over it: ' + ', '.join(r['coveredBy']) + ' (a float above it? add a clearing wrapper or move it)'})
+                for g in r.get('keyboardGaps', []):
+                    findings.append({'id': it['id'], 'severity': 'error', 'issue': f'{g} reacts to clicks but cannot be reached by keyboard'})
+                for c in r.get('clicks', []):
+                    if c.get('error'):
+                        findings.append({'id': it['id'], 'severity': 'error', 'issue': f"clicking {c['selector']}: {c['error']}"})
+                    for e in c.get('newErrors', []):
+                        findings.append({'id': it['id'], 'severity': 'error', 'issue': f"after clicking {c['selector']}: {e}"})
+                for x in r.get('asserts', []):
+                    if not x.get('ok'):
+                        findings.append({'id': it['id'], 'severity': 'error', 'issue': f"after the clicks, expected true: {x['js']} (got {x.get('error') or x.get('value')!r})"})
+                if r.get('phoneOverflow'):
+                    findings.append({'id': it['id'], 'severity': 'warn', 'issue': 'wider than a phone screen (390 px)'})
+                if r.get('reducedMotionRunningAnimations'):
+                    findings.append({'id': it['id'], 'severity': 'error', 'issue': f"{r['reducedMotionRunningAnimations']} endless animation(s) still run with reduced motion"})
+        else:
+            findings.append({'id': '*', 'severity': 'warn', 'issue': 'no browser check: ' + browser.get('why', '')})
+    res = {'items': len(items), 'findings': findings, 'errors': sum(f['severity'] == 'error' for f in findings),
+           'browser': {k: v for k, v in browser.items() if k in ('available', 'chrome', 'why')}}
+    dump(res, d / 'fxCheck.json')
+    print(json.dumps({'items': len(items), 'errors': res['errors'], 'warnings': len(findings) - res['errors'], 'browser': res['browser'].get('available')}))
+
+
+def cmd_fx_stage(a):
+    """Place the approved interactives in the checkout, write the patch; restore unless --keep."""
+    d = Path(a.dir)
+    spec = json.loads(read(d / 'interactives.json'))
+    inv = json.loads(read(d / 'interactives.inventory.json'))
+    sec = json.loads(read(d / 'section.json')) if (d / 'section.json').exists() else None
+    items = spec.get('items', [])
+    chk = json.loads(read(d / 'fxCheck.json')) if (d / 'fxCheck.json').exists() else {'errors': 1}
+    if chk.get('errors'):
+        die(f"fxCheck.json still has {chk.get('errors')} error(s); nothing placed")
+    doc = read(Path(HTML_NAME))
+    new_html, files, problems = fx_apply(doc, items, d, inv['sectionId'], sec)
+    if problems:
+        die('cannot place: ' + '; '.join(f'{i}: {p}' for i, p in problems))
+    # Prove nothing but the additions changed: remove each snippet and tag again and get the original back.
+    check = new_html
+    for it in items:
+        if it.get('placement') != 'wrapFigure':
+            check = check.replace('\n' + read(d / it['snippet']).strip() + '\n', '', 1)
+    for it in items:
+        for s in it.get('styles', []):
+            check = re.sub(rf'\n\s*<link rel="stylesheet" href="{re.escape(s)}">', '', check, count=1) if f'href="{s}"' not in doc else check
+        for s in it.get('scripts', []):
+            check = re.sub(rf'<script src="{re.escape(s)}"></script>\n\s*', '', check, count=1) if f'src="{s}"' not in doc else check
+    if not any(it.get('placement') == 'wrapFigure' for it in items) and check != doc:
+        die('placing the interactives would change other markup; nothing written')
+    Path(HTML_NAME).write_text(new_html, encoding='utf-8')
+    written = []
+    for src, dst, _ in files:
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        written.append(dst)
+    if written:
+        subprocess.run(['git', 'add', '-N', '--', *written], check=True)
+    patch = subprocess.run(['git', 'diff', '--binary', '--', HTML_NAME, *written], capture_output=True, text=True).stdout
+    name = a.patch or ('tools.patch' if spec.get('kind') == 'tools' else 'firefinds.patch')
+    (d / name).write_text(patch, encoding='utf-8')
+    if not a.keep:
+        if written:
+            subprocess.run(['git', 'reset', '-q', '--', *written], check=True)
+        subprocess.run(['git', 'checkout', '--', HTML_NAME], check=True)
+        for w in written:
+            Path(w).unlink(missing_ok=True)
+    print(json.dumps({'items': len(items), 'newFiles': len(written), 'patch': name, 'patchLines': patch.count('\n'), 'kept': bool(a.keep)}))
+
+
+def render_interactives(d, L, choices=False):
+    spec = json.loads(read(d / 'interactives.json'))
+    chk = json.loads(read(d / 'fxCheck.json')) if (d / 'fxCheck.json').exists() and not choices else {'findings': []}
+    rev = json.loads(read(d / 'fxReview.json')) if (d / 'fxReview.json').exists() and not choices else {}
+    kind = 'Teaching tools' if spec.get('kind') == 'tools' else 'Fire Finds'
+    L += [f"# {kind} {'ideas' if choices else 'for review'} — {spec.get('sectionId', '')}", '', spec.get('summary', ''), '']
+    for it in spec.get('items', []):
+        where = {'after': f"after {it.get('afterPid')}", 'lessonEnd': f"at the end of {it.get('lessonId')}",
+                 'wrapFigure': f"on {it.get('hostFigure')}"}.get(it.get('placement', 'after'), '')
+        L += ['---', '', f"## {it.get('id')} · {it.get('title', '')}", '',
+              f"**{it.get('type')}** · {it.get('figNum') or 'no figure number'} · {where} ({it.get('lessonId', '')})", '']
+        for k, label in (('idea', 'Idea'), ('teachingJob', 'Teaching job'), ('learnerAction', 'What the student does'),
+                         ('reveals', 'What it reveals'), ('sources', 'Sources'), ('xp', 'Reward'),
+                         ('noScriptFallback', 'Without JavaScript / in print'), ('guardrails', 'Guardrails')):
+            v = it.get(k)
+            if v:
+                L.append(f"**{label}:** {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}")
+                L.append('')
+        if not choices:
+            if it.get('files'):
+                L += ['**Files:** ' + ', '.join(f"`{f.get('to')}`" for f in it['files']), '']
+            for s in sorted((d / 'shots').glob(f"{it.get('id')}_*.png")) if (d / 'shots').is_dir() else []:
+                L += [f"![{it.get('id')} {s.stem.split('_', 1)[1]}](shots/{s.name})", '']
+            for f in chk.get('findings', []):
+                if f.get('id') == it.get('id'):
+                    L.append(f"- **{f['severity']}** {f['issue']}")
+            L.append('')
+    if rev.get('dispositions'):
+        L += ['## What the independent reviewer said, and what changed', '']
+        for x in rev['dispositions']:
+            L.append(f"- **{x.get('status', '')}** {x.get('id', '')} ({x.get('severity', '')}): {x.get('finding', '')} — {x.get('change', '')}")
+        L.append('')
+    gen = [f for f in chk.get('findings', []) if f.get('id') == '*']
+    if gen or chk.get('browser'):
+        L += ['## Automatic checks', '', f"Browser check: {'ran in ' + chk['browser'].get('chrome', 'Chromium') if chk.get('browser', {}).get('available') else 'not run (' + chk.get('browser', {}).get('why', '') + ')'}", '']
+        L += [f"- **{f['severity']}** {f['issue']}" for f in gen]
+
+
+
 def load_config():
     """Per-workbook settings from <checkout>/.archon/workbook.json; missing keys fall back to the defaults above."""
     global HTML_NAME, GLOSSARY, FUSE, CARD, STATIC
@@ -1560,7 +2218,7 @@ def cmd_brief(a):
     tasks = Path(a.out) / 'tasks'
     tasks.mkdir(exist_ok=True)
     for t in sorted((HERE / 'tasks').glob('*.md')):
-        (tasks / t.name).write_text(t.read_text(encoding='utf-8').replace('$ARTIFACTS_DIR', run), encoding='utf-8')
+        (tasks / t.name).write_text(t.read_text(encoding='utf-8').replace('$ARTIFACTS_DIR', run).replace('$WB_TOOLS', str(HERE / 'wbtools.py')), encoding='utf-8')
     print(json.dumps({'brief': [l[2:] for l in lines if l.startswith('- ')], 'tasks': len(list(tasks.glob('*.md')))}))
 
 
@@ -1589,15 +2247,21 @@ def main():
     x = sub.add_parser('blind'); x.add_argument('--items', required=True); x.add_argument('--out', required=True)
     x = sub.add_parser('solve-compare'); x.add_argument('--items', required=True); x.add_argument('--solved', required=True); x.add_argument('--out', required=True)
     x = sub.add_parser('items-stage'); x.add_argument('--root', default='.'); x.add_argument('--items', required=True); x.add_argument('--out', required=True)
-    x = sub.add_parser('render'); x.add_argument('--kind', choices=('glossary', 'items', 'plan', 'lessons', 'ideas', 'figures'), required=True); x.add_argument('--dir', required=True); x.add_argument('--as', dest='as_name', default='review.md')
+    x = sub.add_parser('render'); x.add_argument('--kind', choices=('glossary', 'items', 'plan', 'lessons', 'ideas', 'figures', 'interactives', 'interactive-choices'), required=True); x.add_argument('--dir', required=True); x.add_argument('--as', dest='as_name', default='review.md')
     x = sub.add_parser('lessons-check'); x.add_argument('--dir', required=True); x.add_argument('--lessons'); x.add_argument('--report')
+    x = sub.add_parser('fx-extract'); x.add_argument('--kind', choices=('tools', 'firefinds'), required=True); x.add_argument('--out', required=True); x.add_argument('section')
+    x = sub.add_parser('gl-map'); x.add_argument('--spec', required=True); x.add_argument('--out', required=True)
+    x = sub.add_parser('fx-split'); x.add_argument('--dir', required=True)
+    x = sub.add_parser('fx-check'); x.add_argument('--dir', required=True); x.add_argument('--no-browser', action='store_true')
+    x = sub.add_parser('fx-stage'); x.add_argument('--dir', required=True); x.add_argument('--keep', action='store_true'); x.add_argument('--patch')
     x = sub.add_parser('integrate-check'); x.add_argument('--root', default='.'); x.add_argument('--dir', required=True); x.add_argument('--kind', choices=('lessons', 'figures'), default='lessons')
     x.add_argument('--restore', action='store_true'); x.add_argument('--strict', action='store_true')
     a = p.parse_args()
     load_config()
     {'brief': cmd_brief, 'guard': cmd_guard, 'figures-extract': cmd_figures_extract, 'fig-fetch': cmd_fig_fetch, 'fig-check': cmd_fig_check, 'extract': cmd_extract, 'gloss-check': cmd_gloss_check, 'gloss-stage': cmd_gloss_stage, 'items-check': cmd_items_check,
      'blind': cmd_blind, 'solve-compare': cmd_solve_compare, 'items-stage': cmd_items_stage, 'render': cmd_render,
-     'lessons-check': cmd_lessons_check, 'integrate-check': cmd_integrate_check}[a.cmd](a)
+     'lessons-check': cmd_lessons_check, 'integrate-check': cmd_integrate_check,
+     'fx-extract': cmd_fx_extract, 'gl-map': cmd_gl_map, 'fx-split': cmd_fx_split, 'fx-check': cmd_fx_check, 'fx-stage': cmd_fx_stage}[a.cmd](a)
 
 
 if __name__ == '__main__':

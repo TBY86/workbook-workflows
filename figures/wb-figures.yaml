@@ -1,9 +1,11 @@
 name: wb-figures
 description: >-
-  Chooses which lessons in a section need a helper figure, then makes them: real documentary images from
-  open archives, or charts, diagrams, timelines and maps drawn as SVG in your workbook's colours. Every figure
-  follows the house numbering, caption and citation style learned from your existing figures. A second model
-  reviews them; you approve at two points (which figures, then the finished figures). Ends with a git patch.
+  Chooses which lessons in a section need a helper figure, across every category: real documentary images
+  from open archives; charts, diagrams, timelines and comparisons drawn as SVG in your workbook's colours;
+  geography locator maps drawn from real map data; and interactive teaching tools, which a separate branch
+  builds and tests in a real browser. Every figure follows the house numbering, caption and citation style
+  learned from your existing figures. A second model reviews them; you approve which figures, then the finished
+  figures and the finished tools. Ends with one git patch.
 
 inputs:
   section:
@@ -28,7 +30,7 @@ nodes:
     script: wb
     runtime: bun
     with:
-      steps: '[["guard"],["brief","--out","$ARTIFACTS_DIR","--section","$INPUTS.section"],["extract","--out","$ARTIFACTS_DIR","$INPUTS.section"],["figures-extract","--out","$ARTIFACTS_DIR","$INPUTS.section"]]'
+      steps: '[["guard"],["brief","--out","$ARTIFACTS_DIR","--section","$INPUTS.section"],["extract","--out","$ARTIFACTS_DIR","$INPUTS.section"],["figures-extract","--out","$ARTIFACTS_DIR","$INPUTS.section"],["fx-extract","--kind","tools","--out","$ARTIFACTS_DIR","$INPUTS.section"]]'
 
   - id: choose
     depends_on: [prepare]
@@ -75,8 +77,16 @@ nodes:
       so "figures" keeps only the figures the author chose to make (all of them if the author named none),
       applying any change the author asked for. Edit nothing else. Reply with the ids kept.
 
-  - id: make
+  - id: split
     depends_on: [keep]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["fx-split","--dir","$ARTIFACTS_DIR"]]'
+
+  - id: make
+    depends_on: [split]
+    when: "$split.output.figures > 0"
     loop_group:
       max_iterations: 8
       fresh_context: true
@@ -145,15 +155,97 @@ nodes:
               text, citation, and what the reviewer changed). Approve to place them in the workbook, or reject
               with what to change.
 
+  - id: tools
+    depends_on: [split, make]
+    trigger_rule: none_failed_min_one_success
+    when: "$split.output.tools > 0"
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$tools_approve.output.decision; t=$tools_approve.output.text
+        printf '\n## Teaching tools, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: tools_build
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/interactive-build.md.
+            The author's latest feedback, if any:
+            <<<
+            $LOOP_PREV.tools_approve.output.text
+            >>>
+
+        - id: tools_check
+          depends_on: [tools_build]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["fx-check","--dir","$ARTIFACTS_DIR"]]'
+
+        - id: tools_review
+          depends_on: [tools_check]
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer == 'codex'"
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/interactive-review.md.
+
+        - id: tools_review_claude
+          depends_on: [tools_check]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer != 'codex'"
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/interactive-review.md. You are the independent reviewer: judge the
+            work fresh, as if someone else built it.
+
+        - id: tools_revise
+          depends_on: [tools_review, tools_review_claude]
+          trigger_rule: none_failed_min_one_success
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/interactive-revise.md.
+
+        - id: tools_show
+          depends_on: [tools_revise]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["fx-check","--dir","$ARTIFACTS_DIR"],["render","--kind","interactives","--dir","$ARTIFACTS_DIR","--as","toolsReview.md"]]'
+
+        - id: tools_approve
+          depends_on: [tools_show]
+          wait:
+            form: approval
+            attention: >-
+              The teaching tools are built and tested: toolsReview.md in this run's artifacts (screenshots in the
+              lesson, in use, and on a phone; the checks; what the reviewer changed). Approve to place them, or
+              reject with what to change.
+
+  - id: tools_stage
+    depends_on: [tools]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["fx-check","--dir","$ARTIFACTS_DIR"],["fx-stage","--dir","$ARTIFACTS_DIR","--keep"]]'
+
   - id: integrate
-    depends_on: [make]
+    depends_on: [make, tools_stage]
+    trigger_rule: none_failed_min_one_success
+    when: "$split.output.figures > 0"
     provider: claude
     model: opus
     mutates_checkout: true
     prompt: Do the task in $ARTIFACTS_DIR/tasks/figures-integrate.md.
 
   - id: integrate-check
-    depends_on: [integrate]
+    depends_on: [integrate, tools_stage]
+    trigger_rule: none_failed_min_one_success
     script: wb
     runtime: bun
     with:
