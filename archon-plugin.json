@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow-pack",
+  "name": "workbook-workflows",
+  "description": "Archon workflows that grow a teaching workbook from its beginner lessons: intermediate and advanced lessons (multi-pathway writing with synthesis), glossary terms, markup and quiz words, and helper figures, with a small local app (the Teacher's Desk) to run them.",
+  "compatibility": {
+    "archon": ">=0.13.2"
+  },
+  "entrypoints": {
+    "content": "content/wb-content.yaml",
+    "glossary": "glossary/wb-glossary.yaml",
+    "figures": "figures/wb-figures.yaml"
+  }
+}

@@ -1,0 +1,17 @@
+:root { --ink: #2a2622; --paper: #fbf8f1; --accent: #8a5a14; --gold: #c99a2e; --line: #d8cfbd; }
+body { margin: 0; font: 1.05rem/1.65 Georgia, serif; color: var(--ink); background: var(--paper); }
+.workbookHeader, .workbook { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem; }
+.workbookSection { border-top: 2px solid var(--line); margin-top: 2rem; }
+.adaptiveLesson { margin: 1.5rem 0; }
+.adaptiveLesson[data-adaptive-lesson-level="intermediate"] .adaptiveLessonTitle::after { content: " · intermediate"; color: var(--accent); font-size: .7em; }
+.adaptiveLesson[data-adaptive-lesson-level="advanced"] .adaptiveLessonTitle::after { content: " · advanced"; color: var(--accent); font-size: .7em; }
+[data-gloss="s1"] { font-weight: 700; font-style: normal; text-decoration: underline; text-underline-offset: .2em; cursor: help; }
+[data-gloss="s2"] { font-weight: 700; cursor: help; }
+[data-gloss="s3"] { font-weight: 700; color: var(--gold); cursor: help; }
+.glossTip { position: absolute; z-index: 10; width: min(320px, 90vw); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; box-shadow: 0 6px 24px rgba(0,0,0,.15); font-size: .95rem; }
+.glossCite { color: #6b6255; font-size: .85rem; }
+.glossQuiz { border: 1px solid var(--line); border-radius: 6px; margin: .5rem 0; }
+.glossQuiz label { display: block; }
+figure { margin: 1.5rem 0; } figure img { max-width: 100%; height: auto; }
+.figCaption { font-size: .9rem; color: #5a5248; } .figNum { font-weight: 700; }
+.citationDisclosure { font-size: .85rem; color: #5a5248; }

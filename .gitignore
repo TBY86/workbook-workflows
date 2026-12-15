@@ -1,0 +1,8 @@
+venv/
+node_modules/
+state/
+__pycache__/
+.dev/
+mcp/
+voice/corpus/
+voice/profile.json

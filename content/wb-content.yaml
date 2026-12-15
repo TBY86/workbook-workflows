@@ -1,0 +1,352 @@
+name: wb-content
+description: >-
+  Intermediate and advanced lessons grown from a section's beginner lessons. Two planners (Claude and Codex,
+  one per writing lens) propose lesson ideas; you choose. Four independent pathways then write the chosen
+  lessons (two lenses, each written by Claude and by Codex, each with an editor from the other model), and a
+  synthesizer combines the best of the four in your voice. You approve twice: the ideas, then the lessons.
+  Ends with a git patch of the workbook HTML in the run's artifacts.
+
+inputs:
+  section:
+    required: true
+    description: Section number, for example 4
+  notes:
+    default: ""
+    description: Your directions for this run, in your words (optional)
+  pathways:
+    default: "4"
+    description: "4 = both lenses by both models (best); 2 = both lenses by Claude only (no Codex quota)"
+
+nodes:
+  # ---------------------------------------------------------------- facts, no model
+  - id: request
+    bash: |
+      printf '%s\n' "$INPUTS_NOTES" > "$ARTIFACTS_DIR/request.txt"
+      mkdir -p "$ARTIFACTS_DIR/ideas" "$ARTIFACTS_DIR/paths/p1" "$ARTIFACTS_DIR/paths/p2" "$ARTIFACTS_DIR/paths/p3" "$ARTIFACTS_DIR/paths/p4"
+      echo "section $INPUTS_SECTION, pathways $INPUTS_PATHWAYS"
+
+  - id: prepare
+    depends_on: [request]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["guard"],["brief","--out","$ARTIFACTS_DIR","--section","$INPUTS.section"],["extract","--out","$ARTIFACTS_DIR","$INPUTS.section"]]'
+
+  # ---------------------------------------------------------------- 1. ideas, chosen by the author
+  - id: ideas
+    depends_on: [prepare]
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$pick.output.decision; t=$pick.output.text
+        printf '\n## Ideas, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: ideas-a
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/content-ideas.md as the planner for lens A.
+            The author's latest feedback, if any (it is also in $ARTIFACTS_DIR/authorFeedback.md):
+            <<<
+            $LOOP_PREV.pick.output.text
+            >>>
+
+        - id: ideas-b
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.pathways == '4'"
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/content-ideas.md as the planner for lens B.
+            The author's latest feedback, if any (it is also in $ARTIFACTS_DIR/authorFeedback.md):
+            <<<
+            $LOOP_PREV.pick.output.text
+            >>>
+
+        - id: ideas-b-claude
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.pathways != '4'"
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/content-ideas.md as the planner for lens B. Work independently:
+            do not read $ARTIFACTS_DIR/ideas/A.json.
+            The author's latest feedback, if any (it is also in $ARTIFACTS_DIR/authorFeedback.md):
+            <<<
+            $LOOP_PREV.pick.output.text
+            >>>
+
+        - id: ideas-merge
+          depends_on: [ideas-a, ideas-b, ideas-b-claude]
+          trigger_rule: none_failed_min_one_success
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/content-merge.md.
+
+        - id: ideas-present
+          depends_on: [ideas-merge]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["render","--kind","ideas","--dir","$ARTIFACTS_DIR","--as","ideasReview.md"]]'
+
+        - id: pick
+          depends_on: [ideas-present]
+          wait:
+            form: approval
+            attention: >-
+              Lesson ideas are ready: ideasReview.md in this run's artifacts. Approve with the ideas you want in
+              your words (for example "I2, I5 and I7, and keep I7 short"; "approve" alone takes the recommended
+              set), or reject with what to change.
+
+
+  - id: plan
+    depends_on: [ideas]
+    provider: claude
+    model: opus
+    prompt: Do the task in $ARTIFACTS_DIR/tasks/content-plan.md.
+
+  - id: research
+    depends_on: [plan]
+    provider: claude
+    model: opus
+    mcp: .archon/mcp/research.json
+    prompt: Do the task in $ARTIFACTS_DIR/tasks/content-research.md.
+
+  # ---------------------------------------------------------------- 2. four independent pathways
+  # Each pathway loops writer -> automatic check -> editor until the editor passes it or 3 rounds are done.
+  # (A loop that reaches max_iterations fails the run, so the round count ends the loop itself.)
+  - id: p1
+    depends_on: [research]
+    loop_group:
+      max_iterations: 4
+      fresh_context: true
+      until_bash: |
+        f="$ARTIFACTS_DIR/paths/p1/rounds"; n=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 )); echo $n > "$f"
+        v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict",""))' "$ARTIFACTS_DIR/paths/p1/review.json" 2>/dev/null)
+        test "$v" = pass || test $n -ge 3
+      nodes:
+        - id: p1-write
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/writerA.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-writer.md as pathway p1, lens A.
+            Your folder is $ARTIFACTS_DIR/paths/p1.
+        - id: p1-check
+          depends_on: [p1-write]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["lessons-check","--dir","$ARTIFACTS_DIR","--lessons","$ARTIFACTS_DIR/paths/p1/lessons.md","--report","$ARTIFACTS_DIR/paths/p1/check.json"]]'
+        - id: p1-edit
+          depends_on: [p1-check]
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/voice.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-editor.md as the editor of pathway p1, lens A.
+            Its folder is $ARTIFACTS_DIR/paths/p1.
+          output_format:
+            type: object
+            properties:
+              verdict: { type: string, enum: [pass, revise] }
+              summary: { type: string }
+            required: [verdict, summary]
+            additionalProperties: false
+
+  - id: p2
+    depends_on: [research]
+    loop_group:
+      max_iterations: 4
+      fresh_context: true
+      until_bash: |
+        f="$ARTIFACTS_DIR/paths/p2/rounds"; n=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 )); echo $n > "$f"
+        v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict",""))' "$ARTIFACTS_DIR/paths/p2/review.json" 2>/dev/null)
+        test "$v" = pass || test $n -ge 3
+      nodes:
+        - id: p2-write
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/writerB.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-writer.md as pathway p2, lens B.
+            Your folder is $ARTIFACTS_DIR/paths/p2.
+        - id: p2-check
+          depends_on: [p2-write]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["lessons-check","--dir","$ARTIFACTS_DIR","--lessons","$ARTIFACTS_DIR/paths/p2/lessons.md","--report","$ARTIFACTS_DIR/paths/p2/check.json"]]'
+        - id: p2-edit
+          depends_on: [p2-check]
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/prose.json
+          when: "$INPUTS.pathways == '4'"
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-editor.md as the editor of pathway p2, lens B.
+            Its folder is $ARTIFACTS_DIR/paths/p2.
+          output_format:
+            type: object
+            properties:
+              verdict: { type: string, enum: [pass, revise] }
+              summary: { type: string }
+            required: [verdict, summary]
+            additionalProperties: false
+        - id: p2-edit-claude
+          depends_on: [p2-check]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/prose.json
+          when: "$INPUTS.pathways != '4'"
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-editor.md as the editor of pathway p2, lens B.
+            Its folder is $ARTIFACTS_DIR/paths/p2.
+          output_format:
+            type: object
+            properties:
+              verdict: { type: string, enum: [pass, revise] }
+              summary: { type: string }
+            required: [verdict, summary]
+            additionalProperties: false
+
+  - id: p3
+    depends_on: [research]
+    when: "$INPUTS.pathways == '4'"
+    loop_group:
+      max_iterations: 4
+      fresh_context: true
+      until_bash: |
+        f="$ARTIFACTS_DIR/paths/p3/rounds"; n=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 )); echo $n > "$f"
+        v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict",""))' "$ARTIFACTS_DIR/paths/p3/review.json" 2>/dev/null)
+        test "$v" = pass || test $n -ge 3
+      nodes:
+        - id: p3-write
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/writerA.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-writer.md as pathway p3, lens A.
+            Your folder is $ARTIFACTS_DIR/paths/p3.
+        - id: p3-check
+          depends_on: [p3-write]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["lessons-check","--dir","$ARTIFACTS_DIR","--lessons","$ARTIFACTS_DIR/paths/p3/lessons.md","--report","$ARTIFACTS_DIR/paths/p3/check.json"]]'
+        - id: p3-edit
+          depends_on: [p3-check]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/voice.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-editor.md as the editor of pathway p3, lens A.
+            Its folder is $ARTIFACTS_DIR/paths/p3.
+          output_format:
+            type: object
+            properties:
+              verdict: { type: string, enum: [pass, revise] }
+              summary: { type: string }
+            required: [verdict, summary]
+            additionalProperties: false
+
+  - id: p4
+    depends_on: [research]
+    when: "$INPUTS.pathways == '4'"
+    loop_group:
+      max_iterations: 4
+      fresh_context: true
+      until_bash: |
+        f="$ARTIFACTS_DIR/paths/p4/rounds"; n=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 )); echo $n > "$f"
+        v=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict",""))' "$ARTIFACTS_DIR/paths/p4/review.json" 2>/dev/null)
+        test "$v" = pass || test $n -ge 3
+      nodes:
+        - id: p4-write
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/writerB.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-writer.md as pathway p4, lens B.
+            Your folder is $ARTIFACTS_DIR/paths/p4.
+        - id: p4-check
+          depends_on: [p4-write]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["lessons-check","--dir","$ARTIFACTS_DIR","--lessons","$ARTIFACTS_DIR/paths/p4/lessons.md","--report","$ARTIFACTS_DIR/paths/p4/check.json"]]'
+        - id: p4-edit
+          depends_on: [p4-check]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/prose.json
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/content-editor.md as the editor of pathway p4, lens B.
+            Its folder is $ARTIFACTS_DIR/paths/p4.
+          output_format:
+            type: object
+            properties:
+              verdict: { type: string, enum: [pass, revise] }
+              summary: { type: string }
+            required: [verdict, summary]
+            additionalProperties: false
+
+  # ---------------------------------------------------------------- 3. synthesis, approved by the author
+  - id: review
+    depends_on: [p1, p2, p3, p4]
+    trigger_rule: none_failed_min_one_success
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$lessons-review.output.decision; t=$lessons-review.output.text
+        printf '\n## Lessons, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: synthesize
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/synthesis.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/content-synthesis.md.
+            The author's latest feedback, if any (it is also in $ARTIFACTS_DIR/authorFeedback.md):
+            <<<
+            $LOOP_PREV.lessons-review.output.text
+            >>>
+
+        - id: lessons-present
+          depends_on: [synthesize]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["lessons-check","--dir","$ARTIFACTS_DIR"],["render","--kind","lessons","--dir","$ARTIFACTS_DIR","--as","lessonsReview.md"]]'
+
+        - id: lessons-review
+          depends_on: [lessons-present]
+          wait:
+            form: approval
+            attention: >-
+              The lessons are ready: lessonsReview.md in this run's artifacts (the lessons, their sources, and how
+              the four drafts were combined). Approve to put them into the workbook HTML as a patch, or reject
+              with what to change.
+
+
+  # ---------------------------------------------------------------- 4. the patch
+  - id: integrate
+    depends_on: [review]
+    provider: claude
+    model: opus
+    mutates_checkout: true
+    prompt: Do the task in $ARTIFACTS_DIR/tasks/content-integrate.md.
+
+  - id: integrate-check
+    depends_on: [integrate]
+    mutates_checkout: true
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["integrate-check","--dir","$ARTIFACTS_DIR","--restore","--strict"]]'

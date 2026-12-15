@@ -1,0 +1,123 @@
+# Workbook workflows
+
+AI workflows that help a teacher grow a workbook from their own beginner lessons, in their own voice:
+
+| Workflow | What it makes | Where you decide |
+|---|---|---|
+| **Write intermediate and advanced lessons** (`wb-content`) | deeper lessons built on a section's beginner lessons, written by four independent writer and editor pairs and combined by a final editor | which lesson ideas to write; the finished lessons |
+| **Build the glossary** (`wb-glossary`) | every term a learner needs: marked in the page, defined in the glossary, laddered (first mark, reminders, quiet support), cited, with the rare gold quiz word and its quiz | the finished glossary chart |
+| **Add helper figures** (`wb-figures`) | figures where a picture teaches: real images from open archives, or charts, timelines and maps drawn in your colours, numbered, captioned and cited like your existing figures | which figures to make; the finished figures |
+
+Nothing reaches your workbook until you approve it: each workflow ends with a patch that you apply with
+one click, saved as a git commit you can undo.
+
+Built on [Archon](https://archon.diy). The writers and editors are Claude and (optionally) Codex.
+
+## The Teacher's Desk
+
+A small app in your browser that runs everything:
+
+```
+bin/desk          # opens http://127.0.0.1:3091
+```
+
+1. **Workbook**: open your workbook folder, or start a new one from the starter workbook. Press "Set up the tools".
+2. **Your voice**: upload samples of your writing, and write your rules, writing lenses, mission, style and
+   evidence standards. Every writer and reviewer reads them.
+3. **Beginner lessons**: paste your beginner lessons for a section.
+4. **Figure style**: upload example figures you want new figures to match.
+5. **Run a workflow**: pick a workflow and a section, add notes, press Start.
+6. **Review**: when a workflow needs you, read its review page, then approve or say what to change, in your
+   own words. When it finishes, press "Apply to my workbook".
+
+The workflows also run from the Archon web UI (`archon serve`) and the Archon command line.
+
+## What a run costs
+
+Model use is billed to your Claude (and Codex) account. From test runs on real workbook sections:
+
+| Workflow | Typical cost |
+|---|---|
+| Lessons, four teams, two new lessons | about $14 |
+| Lessons, two teams (Claude only) | roughly half |
+| Glossary, a long section (100+ terms) | about $4 |
+| Glossary, a short section | about $1 to $2 |
+| Figures, eight proposals and three made | about $4 |
+
+The Desk shows each run's running cost on its review page.
+
+## Requirements
+
+- Linux or macOS, git, Python 3.12, Node 20+, Bun.
+- Archon 0.13.2 or later, signed in to Claude (Claude Code). Codex is optional: choose "Two (Claude only)" or
+  "Claude" as the second opinion to run without it.
+- For research: an Exa account is used through its hosted MCP server (sign-in on first use); OpenAlex needs nothing.
+
+## Install
+
+```
+git clone https://github.com/TBY86/workbook-workflows
+cd workbook-workflows
+bin/desk                       # then "Set up the tools" on the Workbook page (builds the voice and prose tools)
+```
+To use the workflows from Archon directly instead, install the pack:
+`archon plugin add TBY86/workbook-workflows` and run `bin/setup.sh <workbook folder>` once.
+
+## Your workbook
+
+A workbook is a git folder with one HTML page and a few files the workflows know about. The starter
+(`starter/`) is a complete small example. `.archon/workbook.json` says where things are:
+
+```
+.archon/workbook.json         page, glossary and question-bank paths; id prefix; glossary categories; the brief
+.archon/author/               your rules, lenses, mission, style, evidence standards, section briefs, figure examples
+.archon/templates/            glossary categories and what a figure proposal must say
+.archon/mcp/                  tool connections for this machine (written by setup; not committed)
+workbook.html                 sections: <section class="workbookSection" id="section1">;
+                              lessons: <article data-adaptive-lesson-level="beginner|intermediate|advanced">
+workbook/glossary/glossary.js the glossary registry, one block per section
+workbook/prompts/card/cardRegistry.js   question pools (the glossary quiz words live here)
+```
+
+An existing workbook can use these workflows if its page follows the same section and lesson markup:
+point `.archon/workbook.json` at its files.
+
+## How the content workflow works
+
+1. **Ideas.** Two planners work independently, one under each writing lens. A third merges their ideas into
+   one menu with a recommended set. You pick.
+2. **Plan and evidence.** The picks become a lesson plan. One research step opens the sources and records
+   every fact with its locator, so every writer works from the same facts.
+3. **Four pathways.** The same lessons are written four times: lens A and lens B, each by Claude and by Codex,
+   each edited by the other model. Every pathway loops writer, automatic checks and editor for up to three rounds.
+4. **Synthesis.** A final editor reads all four drafts, their reviews and checks, builds each lesson from the
+   strongest draft, borrows what the others do better, and explains its choices. It is calibrated to your
+   voice samples and judges by your rules.
+5. **Patch.** The approved lessons are placed in the page in a throwaway copy; a check confirms nothing else
+   changed and the markup is intact, and writes the patch.
+
+## For developers
+
+```
+bin/run.sh wb-glossary section=4 notes="..."   # start a run from the command line (shows in the Desk too)
+bin/cleanRuns.sh                               # remove throwaway checkouts of finished runs
+bin/doctor.sh                                  # start every tool server and list its tools
+archon workflow run --workflow-source .dev/tree wb-figures --dry-run --default-stubs --input section=1
+```
+Layout: `archon-plugin.json` (pack manifest), `content/`, `glossary/`, `figures/` (one workflow each),
+`.shared/scripts/` (the script-node runner, deterministic tools in `wb/wbtools.py`, and each role's
+instructions in `wb/tasks/`), `app/` (the Desk), `starter/` (the starter workbook).
+
+## Notes for workflow authors (Archon 0.13.2)
+
+- Name each workflow file after its `name:`. Archon reports a load error only when you ask for the
+  workflow by its file name; otherwise it says "not found".
+- An approval gate must be the last node of its loop. Nodes inside a loop cannot be read from outside it,
+  so the loop's `until_bash` records the author's words.
+- Values substituted into bash are shell-quoted: assign them (`d=$gate.output.decision`) before testing.
+- `until_bash` cannot read a node that was skipped; read a file the node writes instead.
+- A loop that reaches `max_iterations` fails the run, so editor loops count their own rounds.
+- `mcp:` paths are relative to the checkout. Claude expands `${HOME}` inside MCP files but Codex does
+  not, so MCP entries start servers through `sh -c`.
+- Script nodes get `with:` values as `INPUTS_<NAME>` environment variables, not `$ARTIFACTS_DIR`.
+- Dry runs do not execute `until_bash`; test loops with a model-free copy.

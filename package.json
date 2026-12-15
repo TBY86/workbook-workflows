@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "description": "Node tools used by the workbook workflows MCP servers",
+  "dependencies": {
+    "alex": "11.0.1",
+    "write-good": "1.0.8",
+    "mcp-remote": "0.15.2",
+    "node": "22.23.4"
+  },
+  "name": "workbook-workflows"
+}

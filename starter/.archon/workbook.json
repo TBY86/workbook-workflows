@@ -1,0 +1,76 @@
+{
+  "title": "My Workbook",
+  "idPrefix": "workbook",
+  "html": "workbook.html",
+  "glossary": "workbook/glossary/glossary.js",
+  "fuse": "workbook/glossary/fuse.min.js",
+  "quizRegistry": "workbook/prompts/card/cardRegistry.js",
+  "staticRegistry": "workbook/prompts/static/staticRegistry.js",
+  "glossaryCategories": [
+    "keyConcept",
+    "academicVocabulary",
+    "person",
+    "placeCivilization",
+    "historicalContext",
+    "event",
+    "originalLanguage",
+    "primarySource",
+    "publication",
+    "researchMethod",
+    "institutionArchive",
+    "artifactManuscript",
+    "scripturePassage",
+    "religiousText",
+    "scienceMath"
+  ],
+  "brief": [
+    {
+      "file": ".archon/author/rules.md",
+      "as": "rules.md",
+      "use": "the author's rules every role follows"
+    },
+    {
+      "file": ".archon/author/lenses.md",
+      "as": "lenses.md",
+      "use": "the two writing lenses and their counterweights"
+    },
+    {
+      "file": ".archon/author/mission.md",
+      "as": "mission.md",
+      "use": "what the workbook is for and who it serves"
+    },
+    {
+      "file": ".archon/author/sections/{section}.md",
+      "as": "sectionBrief.md",
+      "use": "this section's purpose and standing directions",
+      "optional": true
+    },
+    {
+      "file": ".archon/author/style.md",
+      "as": "style.md",
+      "use": "the writing style"
+    },
+    {
+      "file": ".archon/author/evidence.md",
+      "as": "evidence.md",
+      "use": "how sources and evidence are handled"
+    },
+    {
+      "file": ".archon/author/figureExamples",
+      "as": "figureExamples",
+      "use": "example figures to match (figures workflow)",
+      "optional": true
+    },
+    {
+      "file": ".archon/templates/figureCandidates.md",
+      "as": "figureCandidates.md",
+      "use": "what a figure proposal must say (figures workflow)"
+    },
+    {
+      "file": ".archon/templates/glossaryCandidates.md",
+      "as": "glossaryCandidates.md",
+      "use": "glossary categories (glossary workflow)"
+    }
+  ],
+  "figurePrefix": "WB"
+}

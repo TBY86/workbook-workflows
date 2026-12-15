@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Start one of the pack's MCP servers. Workbook .archon/mcp/*.json files call this through
+#   sh -c 'exec "$HOME/<install>/bin/mcp-serve" <server>'
+# so the same files work for Claude and Codex nodes on any machine with the pack set up in that place.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NODE="$ROOT/node_modules/node/bin/node"
+export PATH="$ROOT/venv/bin:$ROOT/node_modules/.bin:$ROOT/node_modules/node/bin:$PATH"
+case "${1:-}" in
+  voice)    exec "$ROOT/venv/bin/write-like-me-mcp" "$ROOT/voice/profile.json" ;;
+  prose)    PROSE_RICH_ALLOWED_ROOTS="$HOME/.archon" exec "$ROOT/venv/bin/prose-rich-mcp" ;;
+  exa)      MCP_REMOTE_CONFIG_DIR="$ROOT/state/mcpRemote" exec "$NODE" "$ROOT/node_modules/mcp-remote/dist/proxy.js" \
+              "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa" --transport http-only ;;
+  openalex) MCP_REMOTE_CONFIG_DIR="$ROOT/state/mcpRemote" exec "$NODE" "$ROOT/node_modules/mcp-remote/dist/proxy.js" \
+              "https://mcp.openalex.org/mcp" --transport http-only ;;
+  *) echo "usage: mcp-serve voice|prose|exa|openalex" >&2; exit 2 ;;
+esac

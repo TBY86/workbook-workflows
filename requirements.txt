@@ -1,0 +1,4 @@
+# Pinned to the exact commits the workflows were qualified with.
+write-like-me-mcp @ git+https://github.com/gwicho38/write-like-me-mcp.git@74c4d6b75a62a9658c9a1d3329a1e42832919bea
+prose-rich-mcp @ git+https://github.com/justinritchie/prose-rich-mcp.git@ae8377b080bd59f9773b5f0504aec7aa3e59e445
+proselint==0.16.0

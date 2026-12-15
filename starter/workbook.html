@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Workbook</title>
+    <link rel="stylesheet" href="workbook/workbook.css">
+</head>
+<body>
+    <header class="workbookHeader">
+        <h1 class="workbookTitle">My Workbook</h1>
+    </header>
+    <main class="workbook">
+        <!-- Layout the workflows read: each section is a section element with class "workbookSection" and id
+             "section1", "section2" and so on; each lesson is an article with data-adaptive-lesson-level set to
+             beginner, intermediate or advanced, and an h3 with class "adaptiveLessonTitle". -->
+        <section class="workbookSection" id="section1">
+            <h2 class="sectionTitle">Section 1: Getting Started</h2>
+            <article class="adaptiveLesson" data-adaptive-lesson-level="beginner" data-content-id="s1-beginner-welcome">
+                <h3 class="adaptiveLessonTitle">Welcome</h3>
+                <p>&emsp;Replace this lesson with your own beginner lesson, or add lessons from the Teacher's Desk app.</p>
+                <details class="citationDisclosure">
+                    <summary>Citations</summary>
+                </details>
+            </article>
+        </section>
+    </main>
+    <div id="glossTip" class="glossTip" role="dialog" hidden></div>
+    <script src="workbook/glossary/glossary.js"></script>
+    <script src="workbook/prompts/card/cardRegistry.js"></script>
+    <script src="workbook/prompts/static/staticRegistry.js"></script>
+    <script src="workbook/workbook.js"></script>
+</body>
+</html>

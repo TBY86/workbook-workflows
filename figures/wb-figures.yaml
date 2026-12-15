@@ -1,0 +1,160 @@
+name: wb-figures
+description: >-
+  Chooses which lessons in a section need a helper figure, then makes them: real documentary images from
+  open archives, or charts, diagrams, timelines and maps drawn as SVG in your workbook's colours. Every figure
+  follows the house numbering, caption and citation style learned from your existing figures. A second model
+  reviews them; you approve at two points (which figures, then the finished figures). Ends with a git patch.
+
+inputs:
+  section:
+    required: true
+    description: Section number, for example 4
+  notes:
+    default: ""
+    description: Your directions for this run, in your words (optional)
+  reviewer:
+    default: codex
+    description: "codex = independent review by Codex (best); claude = review by Claude (no Codex quota)"
+
+nodes:
+  - id: request
+    bash: |
+      printf '%s\n' "$INPUTS_NOTES" > "$ARTIFACTS_DIR/request.txt"
+      mkdir -p "$ARTIFACTS_DIR/figures"
+      echo "section $INPUTS_SECTION, reviewer $INPUTS_REVIEWER"
+
+  - id: prepare
+    depends_on: [request]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["guard"],["brief","--out","$ARTIFACTS_DIR","--section","$INPUTS.section"],["extract","--out","$ARTIFACTS_DIR","$INPUTS.section"],["figures-extract","--out","$ARTIFACTS_DIR","$INPUTS.section"]]'
+
+  - id: choose
+    depends_on: [prepare]
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$pick.output.decision; t=$pick.output.text
+        printf '\n## Figure choices, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: propose
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/figures-plan.md.
+            The author's latest feedback, if any:
+            <<<
+            $LOOP_PREV.pick.output.text
+            >>>
+
+        - id: proposals
+          depends_on: [propose]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["render","--kind","figures","--dir","$ARTIFACTS_DIR","--as","figureChoices.md"]]'
+
+        - id: pick
+          depends_on: [proposals]
+          wait:
+            form: approval
+            attention: >-
+              Figure ideas are ready: figureChoices.md in this run's artifacts. Approve, and say which to make
+              (for example "make F1, F3 and F4"); or reject with what to change.
+
+  - id: keep
+    depends_on: [choose]
+    provider: claude
+    model: sonnet
+    prompt: >-
+      Read the last "Figure choices" entry in $ARTIFACTS_DIR/authorFeedback.md. Edit $ARTIFACTS_DIR/figures.json
+      so "figures" keeps only the figures the author chose to make (all of them if the author named none),
+      applying any change the author asked for. Edit nothing else. Reply with the ids kept.
+
+  - id: make
+    depends_on: [keep]
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$approve.output.decision; t=$approve.output.text
+        printf '\n## Figures, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: draw
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/figures-make.md.
+            The author's latest feedback, if any:
+            <<<
+            $LOOP_PREV.approve.output.text
+            >>>
+
+        - id: fetch
+          depends_on: [draw]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["fig-fetch","--dir","$ARTIFACTS_DIR"],["fig-check","--dir","$ARTIFACTS_DIR"]]'
+
+        - id: review
+          depends_on: [fetch]
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer == 'codex'"
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/figures-review.md.
+
+        - id: review-claude
+          depends_on: [fetch]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer != 'codex'"
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/figures-review.md. You are the independent reviewer: judge the
+            figures fresh, as if someone else made them.
+
+        - id: revise
+          depends_on: [review, review-claude]
+          trigger_rule: none_failed_min_one_success
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/figures-revise.md.
+
+        - id: show
+          depends_on: [revise]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["fig-fetch","--dir","$ARTIFACTS_DIR"],["fig-check","--dir","$ARTIFACTS_DIR"],["render","--kind","figures","--dir","$ARTIFACTS_DIR","--as","figuresReview.md"]]'
+
+        - id: approve
+          depends_on: [show]
+          wait:
+            form: approval
+            attention: >-
+              The figures are ready: figuresReview.md in this run's artifacts (each image with its caption, alt
+              text, citation, and what the reviewer changed). Approve to place them in the workbook, or reject
+              with what to change.
+
+  - id: integrate
+    depends_on: [make]
+    provider: claude
+    model: opus
+    mutates_checkout: true
+    prompt: Do the task in $ARTIFACTS_DIR/tasks/figures-integrate.md.
+
+  - id: integrate-check
+    depends_on: [integrate]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["integrate-check","--kind","figures","--dir","$ARTIFACTS_DIR","--restore","--strict"]]'

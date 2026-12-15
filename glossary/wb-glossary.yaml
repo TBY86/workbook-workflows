@@ -1,0 +1,107 @@
+name: wb-glossary
+description: >-
+  Hooks one section into the glossary. Claude chooses every term the section needs (by glossary category),
+  decides each mark's stage on the term's ladder (first mark, reminder, quiet support, and the rare gold quiz
+  rung with its quiz), writes the definitions and citations; a second model reviews them; you approve.
+  Ends with a git patch: HTML marks, glossary.js entries in the section's own block, and any quiz pool.
+
+inputs:
+  section:
+    required: true
+    description: Section number, for example 4
+  notes:
+    default: ""
+    description: Your directions for this run, in your words (optional)
+  reviewer:
+    default: codex
+    description: "codex = independent review by Codex (best); claude = review by Claude (no Codex quota)"
+
+nodes:
+  - id: request
+    bash: |
+      printf '%s\n' "$INPUTS_NOTES" > "$ARTIFACTS_DIR/request.txt"
+      echo "section $INPUTS_SECTION, reviewer $INPUTS_REVIEWER"
+
+  - id: prepare
+    depends_on: [request]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["guard"],["brief","--out","$ARTIFACTS_DIR","--section","$INPUTS.section"],["extract","--out","$ARTIFACTS_DIR","$INPUTS.section"]]'
+
+  - id: chart
+    depends_on: [prepare]
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$review.output.decision; t=$review.output.text
+        printf '\n## Glossary, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: draft
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/glossary-draft.md.
+            The author's latest feedback, if any (it is also in $ARTIFACTS_DIR/authorFeedback.md):
+            <<<
+            $LOOP_PREV.review.output.text
+            >>>
+
+        - id: check
+          depends_on: [draft]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["gloss-check","--section","$ARTIFACTS_DIR/section.json","--chart","$ARTIFACTS_DIR/glossaryChart.json","--out","$ARTIFACTS_DIR/glossCheck.json"]]'
+
+        - id: verify
+          depends_on: [check]
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer == 'codex'"
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/glossary-verify.md.
+
+        - id: verify-claude
+          depends_on: [check]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer != 'codex'"
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/glossary-verify.md. You are the independent reviewer: judge the
+            chart fresh, as if someone else wrote it.
+
+        - id: finalize
+          depends_on: [verify, verify-claude]
+          trigger_rule: none_failed_min_one_success
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/glossary-finalize.md.
+
+        - id: present
+          depends_on: [finalize]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["gloss-check","--section","$ARTIFACTS_DIR/section.json","--chart","$ARTIFACTS_DIR/glossaryChart.json","--out","$ARTIFACTS_DIR/glossCheck.json"],["render","--kind","glossary","--dir","$ARTIFACTS_DIR","--as","glossaryReview.md"]]'
+
+        - id: review
+          depends_on: [present]
+          wait:
+            form: approval
+            attention: >-
+              The glossary chart is ready: glossaryReview.md in this run's artifacts (terms, stages, definitions,
+              citations, any quiz rung, and what the reviewer changed). Approve to build the patch, or reject with
+              what to change.
+
+  - id: stage
+    depends_on: [chart]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["gloss-stage","--section","$ARTIFACTS_DIR/section.json","--chart","$ARTIFACTS_DIR/glossaryChart.json","--out","$ARTIFACTS_DIR"]]'
