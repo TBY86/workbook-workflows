@@ -1,6 +1,6 @@
 # The author's rules
 
-Every writer, editor and reviewer follows these. Edit them in the Teacher's Desk app ("My voice and rules").
+Every writer, editor and reviewer follows these. Edit them in the Workbook Builder app (Workbook tab, House rules).
 
 1. Write for the learner in front of you: one idea at a time, the plainest accurate word, short paragraphs.
 2. Never invent a fact, quotation, date or source. If something is uncertain, say so in the text.

@@ -1,0 +1,48 @@
+diff --git a/glossaryTerms/section2.csv b/glossaryTerms/section2.csv
+new file mode 100644
+index 0000000..dea05a1
+--- /dev/null
++++ b/glossaryTerms/section2.csv
+@@ -0,0 +1,11 @@
++term,category,lesson,paragraph,definition,source,other definitions
++Alice Kober,person,L01,P003,"Alice Kober (1906–1950) was an American classicist who taught at Brooklyn College. In the 1940s she showed that Linear B words changed their endings, a key step towards deciphering the script.","Wikipedia, ""Alice Kober"" (accessed December 15, 2026)",
++clay tablet,artifactManuscript,L01,P003,"A tablet is a flat slab used for writing on. Linear B signs were scratched into tablets of damp clay, which were left to dry. Many survive only because fires later baked them hard.","Merriam-Webster Dictionary, ""tablet"" (noun, senses 1a and 1b); ""Formatting Bronze Age Tablets,"" Archaeology magazine, January/February 2021 (accidental firing)",
++decipherment,researchMethod,,P001,"Decipherment is the act or process of deciphering: working out the meaning of writing that is hard to read or understand, or decoding a secret message. Here it means working out what the signs of an unknown script say.","Merriam-Webster Dictionary, ""decipherment"" (noun, sense 1) and ""decipher"" (verb, senses 1 and 3)",
++early form of Greek (Mycenaean Greek),keyConcept,L01,P003,"The Greek of Linear B is the oldest known form of Greek, dating from about 1400 to 1200 BC, roughly the time of the events in Homer's epics.","Encyclopaedia Britannica, ""Michael Ventris"" (online)","Mycenaean Greek is the oldest known form of the Greek language. It was written in Linear B from about 1400 to 1200 BC, and some of it lives on in the language of Homer's poems. (Encyclopaedia Britannica, ""Linear A and Linear B"" (Britannica Kids, Scholars edition))"
++inflected language,academicVocabulary,L01,P003,"In an inflected language, words change their form, often their endings, to show things like number, tense or case. English does this when it adds -s to make a plural or -ed to make the past tense.","Merriam-Webster Dictionary, ""inflection"" (noun, sense 2a and ""Did you know?"" note)",
++Knossos,placeCivilization,L01,P003,"Knossos is an ancient city on the island of Crete and the main centre of the Minoan civilization, an earlier Bronze Age culture of the island. Later it was one of the Mycenaean Greek palaces that kept their records in Linear B.","Encyclopaedia Britannica, ""Knossos"" (online); Encyclopaedia Britannica, ""Pylos"" (Britannica Kids, Scholars edition)",
++Linear B,keyConcept,L01,P002,"Linear B is a script, a set of written signs, that the Mycenaeans, Greeks of the late Bronze Age, used to write their early form of Greek from about 1400 to 1200 BC. Its main signs stand for syllables, and it was used only for keeping the palaces' records.","Encyclopaedia Britannica, ""Linear B"" (online, updated July 23, 2026)","Linear B is a script used to write Greek in the Mycenaean palaces, about 1400 to 1200 BC. It has signs for syllables and signs for whole words, and most of its texts are clay tablets recording the palaces' business. (Dimitri Nakassis, ""Linear B,"" Oxford Classical Dictionary (online, published January 28, 2022))"
++Michael Ventris,person,L01,P003,Michael Ventris (1922–1956) was an English architect and codebreaker. In 1952 he deciphered Linear B and showed that it writes Greek in its oldest known form.,"Encyclopaedia Britannica, ""Michael Ventris"" (online)",
++Pylos,placeCivilization,L01,P003,"Pylos is in Messenia, on the southwest coast of the Peloponnese in Greece. A Mycenaean palace found near it in 1939 was one of the palaces that kept records in Linear B.","Encyclopaedia Britannica, ""Pylos"" (Britannica Kids, Scholars edition); Encyclopaedia Britannica, ""Linear A and Linear B"" (Britannica Kids, Scholars edition)","Pylos is a place in Messenia, in southwest Greece. Homer calls it the home of King Nestor, and a Mycenaean palace found nearby may be his. (Encyclopaedia Britannica, ""Pylos"" (online))"
++script,academicVocabulary,L01,P003,"A script is a writing system, such as an alphabet. In this lesson it does not mean handwriting or the text of a play.","Merriam-Webster Dictionary, ""script"" (noun 1, sense 2c); Encyclopaedia Britannica, ""Linear B"" (online)",
+diff --git a/glossaryTerms/section2.md b/glossaryTerms/section2.md
+new file mode 100644
+index 0000000..7e0b231
+--- /dev/null
++++ b/glossaryTerms/section2.md
+@@ -0,0 +1,25 @@
++# Glossary terms: Ancient Scripts, section2
++
++**Alice Kober** (person) — Alice Kober (1906–1950) was an American classicist who taught at Brooklyn College. In the 1940s she showed that Linear B words changed their endings, a key step towards deciphering the script. *Source:* Wikipedia, "Alice Kober" (accessed December 15, 2026)
++
++**clay tablet** (artifactManuscript) — A tablet is a flat slab used for writing on. Linear B signs were scratched into tablets of damp clay, which were left to dry. Many survive only because fires later baked them hard. *Source:* Merriam-Webster Dictionary, "tablet" (noun, senses 1a and 1b); "Formatting Bronze Age Tablets," Archaeology magazine, January/February 2021 (accidental firing)
++
++**decipherment** (researchMethod) — Decipherment is the act or process of deciphering: working out the meaning of writing that is hard to read or understand, or decoding a secret message. Here it means working out what the signs of an unknown script say. *Source:* Merriam-Webster Dictionary, "decipherment" (noun, sense 1) and "decipher" (verb, senses 1 and 3)
++
++**early form of Greek (Mycenaean Greek)** (keyConcept) — The Greek of Linear B is the oldest known form of Greek, dating from about 1400 to 1200 BC, roughly the time of the events in Homer's epics. *Source:* Encyclopaedia Britannica, "Michael Ventris" (online)
++  - Also: Mycenaean Greek is the oldest known form of the Greek language. It was written in Linear B from about 1400 to 1200 BC, and some of it lives on in the language of Homer's poems. *Source:* Encyclopaedia Britannica, "Linear A and Linear B" (Britannica Kids, Scholars edition)
++
++**inflected language** (academicVocabulary) — In an inflected language, words change their form, often their endings, to show things like number, tense or case. English does this when it adds -s to make a plural or -ed to make the past tense. *Source:* Merriam-Webster Dictionary, "inflection" (noun, sense 2a and "Did you know?" note)
++
++**Knossos** (placeCivilization) — Knossos is an ancient city on the island of Crete and the main centre of the Minoan civilization, an earlier Bronze Age culture of the island. Later it was one of the Mycenaean Greek palaces that kept their records in Linear B. *Source:* Encyclopaedia Britannica, "Knossos" (online); Encyclopaedia Britannica, "Pylos" (Britannica Kids, Scholars edition)
++
++**Linear B** (keyConcept) — Linear B is a script, a set of written signs, that the Mycenaeans, Greeks of the late Bronze Age, used to write their early form of Greek from about 1400 to 1200 BC. Its main signs stand for syllables, and it was used only for keeping the palaces' records. *Source:* Encyclopaedia Britannica, "Linear B" (online, updated July 23, 2026)
++  - Also: Linear B is a script used to write Greek in the Mycenaean palaces, about 1400 to 1200 BC. It has signs for syllables and signs for whole words, and most of its texts are clay tablets recording the palaces' business. *Source:* Dimitri Nakassis, "Linear B," Oxford Classical Dictionary (online, published January 28, 2022)
++
++**Michael Ventris** (person) — Michael Ventris (1922–1956) was an English architect and codebreaker. In 1952 he deciphered Linear B and showed that it writes Greek in its oldest known form. *Source:* Encyclopaedia Britannica, "Michael Ventris" (online)
++
++**Pylos** (placeCivilization) — Pylos is in Messenia, on the southwest coast of the Peloponnese in Greece. A Mycenaean palace found near it in 1939 was one of the palaces that kept records in Linear B. *Source:* Encyclopaedia Britannica, "Pylos" (Britannica Kids, Scholars edition); Encyclopaedia Britannica, "Linear A and Linear B" (Britannica Kids, Scholars edition)
++  - Also: Pylos is a place in Messenia, in southwest Greece. Homer calls it the home of King Nestor, and a Mycenaean palace found nearby may be his. *Source:* Encyclopaedia Britannica, "Pylos" (online)
++
++**script** (academicVocabulary) — A script is a writing system, such as an alphabet. In this lesson it does not mean handwriting or the text of a play. *Source:* Merriam-Webster Dictionary, "script" (noun 1, sense 2c); Encyclopaedia Britannica, "Linear B" (online)
++

@@ -22,6 +22,7 @@
             <p id="wfAbout" class="hint small"></p>
             <button type="button" class="navBtn" data-nav="train">Training material</button>
             <button type="button" class="navBtn" data-nav="start">Start a run</button>
+            <button type="button" class="navBtn tryBtn" data-tour>Try a sample run</button>
             <h3 class="navHead">Runs</h3>
             <ul id="runNav" class="runList"></ul>
         </aside>
@@ -31,12 +32,14 @@
     <!-- The workbook: open or create one, set up the tools, house rules, beginner lessons -->
     <main id="wbPanel" class="wbPanel" hidden>
         <nav class="subTabs" role="tablist" aria-label="Workbook">
+            <button type="button" role="tab" data-wbtab="start">Get started</button>
             <button type="button" role="tab" data-wbtab="open">Workbook</button>
             <button type="button" role="tab" data-wbtab="tools">Tools</button>
             <button type="button" role="tab" data-wbtab="rules">House rules</button>
             <button type="button" role="tab" data-wbtab="lessons">Beginner lessons</button>
         </nav>
-        <section data-wbpane="open">
+        <section data-wbpane="start" id="getStarted"></section>
+        <section data-wbpane="open" hidden>
             <p class="hint">A workbook is a folder holding your lesson page and everything the workflows add to it. Every change arrives as a proposal you approve, and is saved as a git commit you can undo.</p>
             <div class="cards">
                 <form id="openForm" class="card">
@@ -81,6 +84,9 @@
         </section>
     </main>
     <div id="toast" class="toast" role="status" hidden></div>
+    <div id="tourCard" class="tourCard" role="dialog" aria-live="polite" aria-label="Sample run guide" hidden></div>
     <script src="desk.js"></script>
+    <script src="start.js"></script>
+    <script src="tour.js"></script>
 </body>
 </html>

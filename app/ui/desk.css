@@ -92,3 +92,70 @@ button:disabled { opacity: .5; cursor: wait; }
 .toast { position: fixed; bottom: 1rem; right: 1rem; background: #2b2620; color: #fff; padding: .7rem 1rem; border-radius: 8px; max-width: 32rem; white-space: pre-wrap; }
 .toast.err { background: var(--warn); }
 .doc ul.plain { list-style: none; padding-left: .4rem; }
+
+/* ---------------------------------------------------------------- Get started */
+.gsHead { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; }
+.gsHead > div:first-child { flex: 1 1 28rem; }
+.tryBox { flex: 0 1 17rem; background: #f3f8f5; border: 1px solid #cfe2d8; border-radius: 10px; padding: .8rem 1rem; }
+.tryBox p { margin: .3rem 0; }
+.progress { height: .55rem; background: #ece4d3; border-radius: 99px; overflow: hidden; margin-top: .8rem; max-width: 40rem; }
+.progress span { display: block; height: 100%; background: var(--accent2); transition: width .4s; }
+.gsSteps { list-style: none; padding: 0; margin: .8rem 0; }
+.gsSteps > li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: .5rem; }
+.gsSteps > li.open { border-color: var(--accent); box-shadow: 0 0 0 2px #f0e2c6; }
+.gsTitle { display: flex; align-items: center; gap: .7rem; width: 100%; margin: 0; background: none; color: var(--ink); text-align: left; padding: .7rem 1rem; font-size: 1.02rem; }
+.gsTitle small { margin-left: auto; color: var(--muted); font-weight: 400; font-size: .85rem; }
+.tick { flex: none; display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: #ece4d3; font-size: .9rem; }
+.gsSteps > li.done .tick { background: var(--accent2); color: #fff; }
+.gsSteps > li.done .gsTitle { color: var(--muted); }
+.gsBody { padding: 0 1.2rem 1rem 3.5rem; }
+.how li { margin: .45rem 0; }
+.how .cmd { margin: .35rem 0; }
+.cmd { display: flex; gap: .4rem; align-items: stretch; max-width: 46rem; }
+.cmd code { flex: 1; background: #2b2620; color: #f5efe2; padding: .5rem .7rem; border-radius: 6px; font: 14px/1.4 ui-monospace, monospace; overflow-x: auto; white-space: nowrap; }
+.cmd .copy { margin: 0; padding: .3rem .8rem; }
+kbd { border: 1px solid #cbbf9f; border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: #fffdf8; font: .9em ui-monospace, monospace; }
+a.ext { font-weight: 600; color: var(--accent); }
+.engineChoice { display: grid; gap: .6rem; max-width: 46rem; }
+.choice { display: flex; gap: .7rem; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; font-weight: 400; cursor: pointer; background: #fffdf8; }
+.choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px #f0e2c6; }
+.choice input { width: auto; margin-top: .3rem; }
+.gray { display: block; color: #8a8378; font-size: .88rem; margin-top: .4rem; line-height: 1.45; }
+.allDone { border-color: var(--accent2); }
+
+/* small pictures of a terminal or a web page */
+.mock { margin: .8rem 0; max-width: 34rem; border: 1px solid #b9ad94; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px #0002; font-size: .85rem; }
+.mockBar { display: flex; align-items: center; gap: .3rem; background: #e6dfd0; padding: .3rem .5rem; }
+.mockBar i { width: .65rem; height: .65rem; border-radius: 50%; background: #d1c5ad; }
+.mockBar i:first-child { background: #e0806b; } .mockBar i:nth-child(2) { background: #e6c35c; } .mockBar i:nth-child(3) { background: #8cc084; }
+.mockBar span { margin-left: .5rem; color: #6b6359; font-size: .8rem; }
+.mockBar .url { flex: 1; background: #fff; border-radius: 99px; padding: .05rem .7rem; }
+.term pre { margin: 0; background: #1f1c18; color: #c9c1b2; padding: .6rem .8rem; font: 13px/1.55 ui-monospace, monospace; white-space: pre-wrap; }
+.term pre b { color: #8cc084; } .term pre kbd { all: unset; color: #fff; }
+.term pre mark { background: #5c4a14; color: #ffe08a; border-radius: 3px; padding: 0 .2rem; outline: 2px solid #e6c35c; }
+.mockBody { background: #fff; padding: .8rem 1rem; }
+.mockBody p { margin: 0 0 .6rem; }
+.mockPlans { display: flex; gap: .5rem; }
+.mockPlan { flex: 1; border: 1px solid #ddd; border-radius: 8px; padding: .5rem; display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; position: relative; }
+.mockPlan small { color: #777; }
+.mockPlan.hl { border-color: var(--accent); }
+.mockPlan .arrow { position: static; }
+.mockBtn { display: inline-block; background: #333; color: #fff; border-radius: 6px; padding: .2rem .6rem; font-weight: 600; font-size: .8rem; }
+.mockBtn.hl { background: var(--accent); outline: 3px solid #e6c35c; outline-offset: 2px; animation: pulse 1.6s infinite; }
+.arrow { color: var(--warn); font-weight: 700; font-size: .78rem; margin-left: .4rem; }
+.mockSel { border: 1px solid #ccc; border-radius: 4px; padding: 0 .3rem; }
+.mockCode { background: #f4f4f4; padding: .4rem .6rem; border-radius: 4px; margin: 0; font-size: .75rem; outline: 2px solid #e6c35c; }
+@keyframes pulse { 50% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .mockBtn.hl, .tourTarget { animation: none !important; } }
+
+/* ---------------------------------------------------------------- sample run guide */
+.tryBtn { background: #f3f8f5 !important; border-color: #cfe2d8 !important; color: var(--accent2) !important; }
+.tourCard { position: fixed; right: 1.2rem; bottom: 1.2rem; width: min(24rem, calc(100vw - 2.4rem)); background: #fff; border: 2px solid var(--accent2);
+    border-radius: 12px; padding: .9rem 1.1rem; box-shadow: 0 8px 28px #0003; z-index: 20; }
+.tourCard h3 { margin: 0 0 .4rem; font: 600 1.1rem Georgia, serif; }
+.tourCard p { margin: .4rem 0; }
+.tourStep { color: var(--accent2); font-weight: 600; margin: 0 0 .3rem !important; }
+.tourBtns { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.tourBtns button { margin: .2rem 0 0; }
+button.linkish { background: none; color: var(--muted); text-decoration: underline; font-weight: 400; padding: .3rem; }
+.tourTarget { outline: 3px solid #e6c35c !important; outline-offset: 3px; animation: pulse 1.6s infinite; position: relative; z-index: 5; }

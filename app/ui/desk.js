@@ -11,7 +11,7 @@ const ACCEPT = { voice: '.txt,.md,.markdown,.html,.htm,.docx,.pdf', text: '.txt,
 const statusLabel = { paused: 'needs you', running: 'working', completed: 'finished', failed: 'failed', cancelled: 'cancelled', unknown: '?' };
 
 let state = {}, runs = [];
-let view = { tab: null, nav: 'train', trainTab: null, run: null, step: null, wbTab: 'open', rule: 'rules' };
+let view = { tab: null, nav: 'train', trainTab: null, run: null, step: null, wbTab: 'start', rule: 'rules' };
 
 async function api(name, body = {}) {
     const r = await fetch('/api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk': '1' }, body: JSON.stringify(body) });
@@ -54,7 +54,8 @@ function draw() {
     else if (view.nav === 'start') drawStart();
     else if (view.nav === 'run') drawRunStep();
 }
-document.querySelectorAll('.navBtn').forEach(b => b.addEventListener('click', () => go({ nav: b.dataset.nav, run: null, step: null })));
+document.addEventListener('click', e => { if (e.target.closest('[data-getstarted]')) { e.preventDefault(); go({ tab: 'workbook', wbTab: 'start' }); } });
+document.querySelectorAll('.navBtn[data-nav]').forEach(b => b.addEventListener('click', () => go({ nav: b.dataset.nav, run: null, step: null })));
 
 // ------------------------------------------------------------------ training material (the inner tabs)
 function drawTraining() {
@@ -113,16 +114,18 @@ $('#wfMain').addEventListener('change', async e => {
 
 // ------------------------------------------------------------------ start a run (the initial input)
 function drawStart() {
-    const w = wf(view.tab), secs = state.sections || [];
+    const w = wf(view.tab), demo = window.tour?.on, secs = demo ? tour.sections : state.sections || [];
+    const ready = demo || (state.ready && state.engines);
+    const engines = { claude: 'Claude only', both: 'Claude and Codex together' }[demo ? 'both' : state.engines];
     $('#wfMain').innerHTML = `
         <h2>Start a run</h2>
-        ${state.ready ? '' : '<p class="warn">Open a workbook and set up the tools first (Workbook tab).</p>'}
+        ${ready ? '' : '<p class="warn">Finish Get started first (Workbook tab, Get started): it checks each thing this needs, step by step.</p>'}
         ${view.tab === 'wb-content' ? '<p class="hint">The lessons workflow starts from the beginner lessons in the section you choose (Workbook tab, Beginner lessons).</p>' : ''}
         <form id="startForm" class="card">
             <label>Section <select name="section" required>${secs.map(s => `<option value="${esc(s.number)}">${esc(/\d/.test(s.title) ? s.title : `${s.number} · ${s.title}`)} (${s.lessons.beginner} beginner, ${s.lessons.intermediate} intermediate, ${s.lessons.advanced} advanced)</option>`).join('')}</select></label>
-            ${w.inputs.map(i => `<label>${esc(i.label)} <select name="${i.name}">${i.choices.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`).join('')}
+            ${engines ? `<p class="hint small">AI: ${engines} <a href="#workbook" data-getstarted>(change)</a></p>` : ''}
             <label>Directions for this run (optional) <textarea name="notes" rows="4" placeholder="Anything the team should know or focus on"></textarea></label>
-            <button ${state.ready ? '' : 'disabled'}>Start</button>
+            <button ${ready ? '' : 'disabled'}>Start</button>
         </form>`;
     $('#startForm').addEventListener('submit', e => {
         e.preventDefault();
@@ -185,7 +188,7 @@ function md(src, run) {
     }
     return out.join('\n');
 }
-const fileUrl = (run, p) => `/api/file?run=${run}&path=${encodeURIComponent(p)}`;
+const fileUrl = (run, p) => run === 'demo' ? tour.file(p) : `/api/file?run=${run}&path=${encodeURIComponent(p)}`;
 
 async function drawRunStep() {
     const id = view.run;
@@ -205,7 +208,7 @@ async function drawRunStep() {
             <div class="doc">${md(text, id)}</div>`;
     } else if (view.step === 'changes') {
         body = d.patch ? `<h3>Finished changes</h3><p><a href="${fileUrl(id, d.patch)}" target="_blank">See the exact changes</a></p>
-            ${d.applied ? '<p class="ok">Applied to your workbook and saved as a commit.</p>' : '<button class="approve" data-act="apply">Apply to my workbook</button>'}`
+            ${d.applied ? `<p class="ok">${id === 'demo' ? 'Sample: in a real run, these changes would now be in your workbook, saved as a commit you can undo.' : 'Applied to your workbook and saved as a commit.'}</p>` : '<button class="approve" data-act="apply">Apply to my workbook</button>'}`
             : '<p class="hint">This run finished without changes to apply.</p>';
     } else {
         if (d.status === 'running') body = `<p class="hint">The team is working${d.review ? ` (the last page was ${esc(d.stages[d.review])})` : ''}. This page refreshes on its own; a new step appears on the left when it needs you.</p>`;
@@ -247,6 +250,7 @@ function drawWorkbook() {
     const s = state;
     document.querySelectorAll('[data-wbtab]').forEach(b => b.setAttribute('aria-selected', b.dataset.wbtab === view.wbTab));
     document.querySelectorAll('[data-wbpane]').forEach(p => (p.hidden = p.dataset.wbpane !== view.wbTab));
+    if (view.wbTab === 'start') drawGetStarted();
     $('#openForm').path.value ||= s.workbook || '';
     $('#openForm').base.value ||= s.base || 'HEAD';
     const steps = [s.archon ? 'Archon is installed.' : 'Archon is not installed: install it from archon.diy first.',
@@ -296,6 +300,8 @@ function header() {
     state = await api('state'); header();
     await loadRuns().catch(() => {});
     const h = location.hash.slice(1);
-    go({ tab: wf(h) || h === 'workbook' ? h : state.ready ? state.workflows?.[0]?.id : 'workbook' });
+    const setUp = state.ready && state.engines && state.mcpReady;
+    if (!setUp) view.wbTab = 'start';
+    go({ tab: wf(h) || h === 'workbook' ? h : setUp ? state.workflows?.[0]?.id : 'workbook' });
 })();
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== view.tab && (wf(h) || h === 'workbook')) go({ tab: h }); });

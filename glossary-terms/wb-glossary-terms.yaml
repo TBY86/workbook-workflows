@@ -94,7 +94,7 @@ nodes:
             form: approval
             attention: >-
               The glossary terms are ready: termsReview.md in this run's artifacts. Approve to add the list to your
-              workbook, or reject with what to change (for example "drop 'stela'; use definition 2 for 'molad'").
+              workbook, or reject with what to change (for example "drop 'stela'; use definition 2 for 'cuneiform'").
 
   - id: stage
     depends_on: [terms]

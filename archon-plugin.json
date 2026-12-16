@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "workflow-pack",
   "name": "workbook-workflows",
-  "description": "Archon workflows that grow a teaching workbook from its beginner lessons: intermediate and advanced lessons, glossary terms, markup and quiz words, helper figures and teaching tools, with a small local app (the Teacher's Desk) to run them.",
+  "description": "Archon workflows that grow a teaching workbook from its beginner lessons: intermediate and advanced lessons, glossary terms, markup and quiz words, helper figures and teaching tools, with a small local app (the Workbook Builder) to run them.",
   "compatibility": {
     "archon": ">=0.13.2"
   },

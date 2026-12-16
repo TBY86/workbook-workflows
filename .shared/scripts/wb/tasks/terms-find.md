@@ -25,7 +25,7 @@ exactly. Mark the one you recommend. Never invent a source; if no reference supp
 
 ## Write $ARTIFACTS_DIR/glossaryTerms.json and no other file
 { "sectionId": "section4", "summary": "two sentences for the author",
-  "terms": [ { "id": "T1", "term": "molad", "category": "term of art", "lessonId": "L16", "firstPid": "P399",
+  "terms": [ { "id": "T1", "term": "cuneiform", "category": "term of art", "lessonId": "L16", "firstPid": "P399",
       "inSection": "the exact phrase as it appears in that paragraph",
       "why": "why a learner needs it, under 20 words",
       "definitions": [ { "text": "", "source": "author, title, edition, page or entry", "url": "" } ],

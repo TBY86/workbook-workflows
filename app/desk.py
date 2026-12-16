@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Teacher's Desk: a small local web app in front of the workbook workflows.
+"""Workbook Builder: a small local web app in front of the workbook workflows.
 
     python3 app/desk.py            then open http://127.0.0.1:3091
 
@@ -24,18 +24,18 @@ WORKFLOWS = [
     {'id': 'wb-content', 'short': 'Lessons', 'order': 1, 'title': 'Write intermediate and advanced lessons',
      'about': 'Reads your beginner lessons and offers ideas for deeper lessons. You pick; four writer and editor '
               'pairs write them in your voice; a final editor combines the best. You approve before anything is placed.',
-     'inputs': [{'name': 'pathways', 'label': 'Writing teams', 'choices': [['4', 'Four (Claude and Codex)'], ['2', 'Two (Claude only)']]}],
+     'engine': {'name': 'pathways', 'claude': '2', 'both': '4'},  # four writing teams with Codex, two with Claude only
      'patch': 'lessons.patch'},
     {'id': 'wb-glossary-terms', 'short': 'Glossary terms', 'order': 3, 'title': 'Glossary terms',
      'about': 'Finds every word a learner needs defined in a section and offers one to three possible definitions '
               'for each, with sources, checked by a second model. You choose; the list is added to your workbook.',
-     'inputs': [{'name': 'reviewer', 'label': 'Second opinion from', 'choices': [['codex', 'Codex'], ['claude', 'Claude']]}],
+     'engine': {'name': 'reviewer', 'claude': 'claude', 'both': 'codex'},
      'patch': 'glossaryTerms.patch'},
     {'id': 'wb-figures', 'short': 'Figures', 'order': 2, 'title': 'Add helper figures',
      'about': 'Chooses which lessons need a picture, chart, timeline, locator map or interactive teaching tool; '
               'finds real images in open archives or draws them in your colours; builds and browser-tests the tools; '
               'numbers, captions and cites everything like your existing figures.',
-     'inputs': [{'name': 'reviewer', 'label': 'Second opinion from', 'choices': [['codex', 'Codex'], ['claude', 'Claude']]}],
+     'engine': {'name': 'reviewer', 'claude': 'claude', 'both': 'codex'},
      'patch': 'figures.patch'},
 ]
 
@@ -119,7 +119,7 @@ def git(wb, *args):
 
 def commit(wb, msg, paths):
     git(wb, 'add', '--', *paths)
-    code, out = sh(['git', '-C', str(wb), '-c', 'user.name=Teacher\'s Desk', '-c', 'user.email=desk@localhost',
+    code, out = sh(['git', '-C', str(wb), '-c', 'user.name=Workbook Builder', '-c', 'user.email=desk@localhost',
                     'commit', '-q', '-m', msg, '--', *paths])
     return code == 0 or 'nothing to commit' in out
 
@@ -195,6 +195,106 @@ def artifacts_dir(info):
     return Path(info.get('output_root', '')) / 'artifacts' / 'runs' / info.get('id', '')
 
 
+# ------------------------------------------------------------------ getting started: accounts and installed tools
+
+PLATFORM = {'darwin': 'mac', 'win32': 'windows'}.get(sys.platform, 'linux')
+MIN_ARCHON = (0, 13, 2)
+
+
+def refresh_path():
+    """Installers put tools in folders a shell adds to PATH only in new terminals; look there too, so the app sees a
+    tool the moment it is installed, and runs it starts can use it."""
+    home = Path.home()
+    extra = [home / '.local' / 'bin', home / '.bun' / 'bin', home / '.claude' / 'local', Path('/opt/homebrew/bin'),
+             Path('/usr/local/bin')]
+    nvm = sorted((home / '.nvm' / 'versions' / 'node').glob('v*/bin'),
+                 key=lambda p: [int(x) for x in re.findall(r'\d+', p.parent.name)])
+    extra += nvm[-1:]
+    have = os.environ.get('PATH', '').split(os.pathsep)
+    os.environ['PATH'] = os.pathsep.join(have + [str(d) for d in extra if d.is_dir() and str(d) not in have])
+
+
+def engines_setting():
+    """'claude' (only Claude) or 'both' (Claude and Codex). The complete edition starts on both."""
+    e = settings().get('engines')
+    if e in ('claude', 'both'):
+        return e
+    return 'both' if (PACK / 'app' / 'complete.py').exists() else None
+
+
+def version_of(cmd, *args):
+    if not shutil.which(cmd):
+        return None
+    try:
+        code, out = sh([cmd, *args], timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r'(\d+)\.(\d+)(?:\.(\d+))?', out)
+    return tuple(int(x or 0) for x in m.groups()) if code == 0 and m else None
+
+
+def codex_signed_in():
+    if not shutil.which('codex'):
+        return False
+    try:
+        code, out = sh(['codex', 'login', 'status'], timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return code == 0 and 'logged in' in out.lower() and 'not logged in' not in out.lower()
+
+
+def claude_signed_in():
+    """Only whether Claude Code is signed in: the account itself (name, email) never leaves this function."""
+    if not shutil.which('claude'):
+        return False
+    try:
+        code, out = sh(['claude', 'auth', 'status'], timeout=30)
+        return bool(json.loads(out[out.find('{'):]).get('loggedIn'))
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return False
+
+
+def act_checks(_):
+    """Each step of Get started, checked on this computer. Only yes/no and version numbers are returned."""
+    refresh_path()
+    v = lambda t: '.'.join(map(str, t)) if t else None
+    py = version_of('python3.12', '--version')
+    node = version_of('node', '--version')
+    archon = version_of('archon', '--version')
+    providers = ''
+    if archon:
+        try:
+            providers = next((l for l in sh(['archon', 'doctor'], timeout=90)[1].splitlines() if 'Installed providers' in l), '')
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    wb = workbook()
+    c = {
+        'python': {'ok': bool(py), 'version': v(py)},
+        'git': {'ok': bool(version_of('git', '--version')), 'version': v(version_of('git', '--version'))},
+        'node': {'ok': bool(node and node[0] >= 20), 'version': v(node)},
+        'bun': {'ok': bool(version_of('bun', '--version')), 'version': v(version_of('bun', '--version'))},
+        'claude': {'ok': bool(shutil.which('claude')), 'version': v(version_of('claude', '--version'))},
+        'claudeAuth': {'ok': claude_signed_in()},
+        'codex': {'ok': bool(shutil.which('codex')), 'version': v(version_of('codex', '--version'))},
+        'codexAuth': {'ok': codex_signed_in()},
+        'archon': {'ok': bool(archon and archon >= MIN_ARCHON), 'version': v(archon)},
+        'archonClaude': {'ok': 'claude' in providers},
+        'archonCodex': {'ok': 'codex' in providers},
+        'workbook': {'ok': bool(wb)},
+        'tools': {'ok': (PACK / 'venv' / 'bin' / 'write-like-me-mcp').exists() and bool(wb)
+                  and (wb / '.archon' / 'mcp' / 'research.json').exists()},
+    }
+    return {'checks': c, 'engines': engines_setting(), 'platform': PLATFORM}
+
+
+def act_engines(body):
+    e = body.get('engines')
+    if e not in ('claude', 'both'):
+        return {'error': 'Choose one of the two.'}
+    s = settings(); s['engines'] = e; save_settings(s)
+    return act_state(None)
+
+
 # ------------------------------------------------------------------ actions
 
 def act_state(_):
@@ -204,7 +304,8 @@ def act_state(_):
     out = {'workbook': str(wb) if wb else s.get('workbook', ''), 'ready': bool(wb), 'base': s.get('base', 'HEAD'),
            'workflows': WORKFLOWS, 'voice': voice,
            'toolsBuilt': (PACK / 'venv' / 'bin' / 'write-like-me-mcp').exists(),
-           'archon': shutil.which('archon') is not None, 'training': training_state(wb),
+           'archon': shutil.which('archon') is not None, 'training': training_state(wb), 'engines': engines_setting(),
+           'platform': PLATFORM,
            'edition': 'complete' if (PACK / 'app' / 'complete.py').exists() else 'open'}
     if wb:
         cfg = wb_config(wb)
@@ -499,6 +600,7 @@ def act_add_lessons(body):
 
 
 def act_start(body):
+    refresh_path()
     wb = workbook()
     wf = next((w for w in WORKFLOWS if w['id'] == body.get('workflow')), None)
     if not wb or not wf:
@@ -506,9 +608,14 @@ def act_start(body):
     if not (wb / '.archon' / 'mcp' / 'research.json').exists() and not wb_file(wb, '.archon/mcp/research.json'):
         return {'error': 'Set up the tools first (Setup page).'}
     inputs = {'section': str(body.get('section', '')).strip(), 'notes': body.get('notes', '')}
-    for spec in wf['inputs']:
-        if body.get(spec['name']):
-            inputs[spec['name']] = str(body[spec['name']])
+    engines = engines_setting()
+    if not engines:
+        return {'error': 'First say which AI accounts you have (Workbook tab, Get started, step 1).'}
+    if engines == 'both' and not codex_signed_in():
+        return {'error': 'You chose Claude and Codex, but Codex is not signed in. See Get started (Workbook tab), or '
+                         'choose "I have only Claude" there.'}
+    if wf.get('engine'):
+        inputs[wf['engine']['name']] = wf['engine'][engines]
     if not inputs['section']:
         return {'error': 'Choose a section.'}
     base = base_ref()
@@ -659,7 +766,7 @@ ACTIONS = {'state': act_state, 'open': act_open_workbook, 'new': act_new_workboo
            'voice-add': act_voice_add, 'voice-remove': act_voice_remove, 'author': act_author_save,
            'figure-example': act_figure_example, 'training-add': act_training_add,
            'training-done': act_training_done, 'training-remove': act_training_remove, 'lessons': act_add_lessons, 'start': act_start, 'runs': act_runs,
-           'run': act_run, 'decide': act_decide, 'cancel': act_cancel, 'apply': act_apply, 'finish': act_finish}
+           'run': act_run, 'decide': act_decide, 'checks': act_checks, 'engines': act_engines, 'cancel': act_cancel, 'apply': act_apply, 'finish': act_finish}
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain; charset=utf-8',
          '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
          '.svg': 'image/svg+xml', '.webp': 'image/webp', '.patch': 'text/plain; charset=utf-8'}
@@ -727,7 +834,7 @@ def cli(argv):
     if argv[0] == 'start' and len(argv) > 1:
         body = {'workflow': argv[1], **dict(a.split('=', 1) for a in argv[2:])}
         r = act_start(body)
-        print(r.get('error') or f"started {r['run']}  (see it in the Teacher's Desk, or: archon workflow get {r['run']})")
+        print(r.get('error') or f"started {r['run']}  (see it in the Workbook Builder, or: archon workflow get {r['run']})")
         return 1 if 'error' in r else 0
     if argv[0] == 'runs':
         for r in act_runs(None)['runs']:
@@ -744,12 +851,13 @@ def cli(argv):
 
 
 def main():
+    refresh_path()
     if len(sys.argv) > 1:
         sys.exit(cli(sys.argv[1:]))
     if not shutil.which('archon'):
         print('Archon is not installed: see https://archon.diy', file=sys.stderr)
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    print(f"Teacher's Desk: http://127.0.0.1:{PORT}")
+    print(f"Workbook Builder: http://127.0.0.1:{PORT}")
     srv.serve_forever()
 
 

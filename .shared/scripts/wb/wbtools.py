@@ -1591,7 +1591,8 @@ def render_terms(d, L):
     L += [f"# Glossary terms for review — {spec.get('sectionId', '')}", '', spec.get('summary', ''), '',
           '**Terms:** ' + ', '.join(f'{len(v)} {k}' for k, v in cats.items()), '',
           'Each term lists its possible definitions; ★ marks the one recommended. To choose another, say so when you '
-          'reply (for example "use definition 2 for molad").', '']
+          'reply (for example "use definition 2 for ' + next((t.get('term') for t in terms if len(t.get('definitions', [])) > 1),
+                                                           'this term') + '").', '']
     for cat, ts in cats.items():
         L += [f'## {cat[:1].upper() + cat[1:]}', '']
         for t in ts:

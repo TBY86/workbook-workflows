@@ -65,21 +65,36 @@ The Workbook Builder shows each run's running cost on its pages.
 
 ## Requirements
 
-- Linux or macOS, git, Python 3.12, Node 20+, Bun.
-- Archon 0.13.2 or later, signed in to Claude (Claude Code). Codex is optional: choose "Two (Claude only)" or
-  "Claude" as the second opinion to run without it.
-- For research: an Exa account is used through its hosted MCP server (sign-in on first use); OpenAlex needs nothing.
-  it is not on the PATH; a Playwright Chromium in `~/.cache/ms-playwright` is found automatically). Without one,
-  the static checks still run and the review page says the browser check was skipped.
+- A Mac or Linux computer. On Windows, install Ubuntu from the Microsoft Store (WSL) and follow the Linux steps.
+- A Claude plan that includes Claude Code (Pro or Max), or an Anthropic Console account billed per use.
+- Optional: a ChatGPT plan that includes Codex (Plus or Pro), to have Claude and Codex work together. Two different
+  AI families make different mistakes and catch each other's: Codex plans half of the lesson ideas, writes two of
+  the four lesson drafts and edits Claude's, and gives an independent second check of figures and glossary terms.
+- Python 3.12, git, Node 20+, Bun, Claude Code (and Codex), and Archon 0.13.2 or later. The app's **Get started**
+  page installs and checks each one with you, step by step.
+- Research uses Exa's hosted search and OpenAlex; neither needs an account.
+- Browser tests of teaching tools use any Chrome or Chromium (set `WB_CHROME` to its path if it is not on the PATH;
+  a Playwright Chromium in `~/.cache/ms-playwright` is found automatically). Without one, the static checks still
+  run and the review page says the browser check was skipped.
 - Locator maps use Natural Earth 1:50m country outlines (public domain), included in `.shared/data/`.
 
 ## Install
 
-```
-git clone https://github.com/TBY86/workbook-workflows
-cd workbook-workflows
-bin/desk                       # then "Set up the tools" on the Workbook page (builds the voice and prose tools)
-```
+1. Open a terminal (Mac: press Command + Space, type Terminal, press Return. Linux: Ctrl + Alt + T).
+2. Paste these three lines and press Return (Mac: if it asks to install developer tools, press Install, then run
+   them again):
+   ```
+   git clone https://github.com/TBY86/workbook-workflows
+   cd workbook-workflows
+   bin/desk
+   ```
+3. The Workbook Builder opens in your browser on **Get started**. It checks what this computer already has and
+   walks you through the rest, one step at a time, with the commands to copy, the links (they open in a new tab)
+   and small pictures of what to press. Next time, start it with `bin/desk` from the same folder.
+
+Want to see it work before installing anything else? Press **Try a sample run** on Get started: it walks through a
+real, recorded Glossary terms run on a small example workbook. No account, no cost.
+
 To use the workflows from Archon directly instead, install the pack:
 `archon plugin add TBY86/workbook-workflows` and run `bin/setup.sh <workbook folder>` once.
 
@@ -110,6 +125,7 @@ point `.archon/workbook.json` at its files.
    every fact with its locator, so every writer works from the same facts.
 3. **Four pathways.** The same lessons are written four times: lens A and lens B, each by Claude and by Codex,
    each edited by the other model. Every pathway loops writer, automatic checks and editor for up to three rounds.
+   With only Claude (chosen on Get started), Claude writes two pathways, one per lens.
 4. **Synthesis.** A final editor reads all four drafts, their reviews and checks, builds each lesson from the
    strongest draft, borrows what the others do better, and explains its choices. It is calibrated to your
    voice samples and judges by your rules.
