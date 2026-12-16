@@ -1117,6 +1117,8 @@ def cmd_render(a):
         render_figures(d, L)
     elif a.kind in ('interactives', 'interactive-choices'):
         render_interactives(d, L, choices=a.kind == 'interactive-choices')
+    elif a.kind == 'terms':
+        render_terms(d, L)
     else:
         items = json.loads(read(d / 'items.json'))
         chk = json.loads(read(d / 'itemsCheck.json')) if (d / 'itemsCheck.json').exists() else {'findings': []}
@@ -1533,6 +1535,126 @@ def render_lessons(d, L):
             L += ['', '**Automatic checks (advisory):** ' + ' · '.join(notes)]
 
 
+
+# ---------------------------------------------------------------- glossary terms (open edition)
+
+def terms_load(d):
+    spec = json.loads(read(d / 'glossaryTerms.json'))
+    sec = json.loads(read(d / 'section.json'))
+    return spec, sec
+
+
+def cmd_terms_check(a):
+    """Check a glossary term list: each term is really in the section, no duplicates, 1-3 sourced definitions."""
+    d = Path(a.dir)
+    spec, sec = terms_load(d)
+    paras = {p['pid']: p.get('text', '') for s_ in sec.get('sections', []) for p in s_.get('paragraphs', [])}
+    whole = ' '.join(paras.values())
+    find, seen = [], {}
+    for t in spec.get('terms', []):
+        tid, term = t.get('id', '?'), (t.get('term') or '').strip()
+        if not term:
+            find.append({'id': tid, 'severity': 'error', 'issue': 'no term'}); continue
+        key = term.lower()
+        if key in seen:
+            find.append({'id': tid, 'severity': 'error', 'issue': f'duplicate of {seen[key]} ({term})'})
+        seen[key] = tid
+        where = paras.get(t.get('firstPid')) or whole
+        probe = (t.get('inSection') or term).lower()
+        if probe not in where.lower() and term.lower() not in where.lower():
+            find.append({'id': tid, 'severity': 'error', 'issue': f"{term!r} is not in {t.get('firstPid') or 'the section'} as written"})
+        defs = t.get('definitions') or []
+        if not 1 <= len(defs) <= 3:
+            find.append({'id': tid, 'severity': 'error', 'issue': f'{len(defs)} definitions; give one to three'})
+        for i, df in enumerate(defs):
+            if not (df.get('text') or '').strip():
+                find.append({'id': tid, 'severity': 'error', 'issue': f'definition {i + 1} is empty'})
+            if not (df.get('source') or '').strip():
+                find.append({'id': tid, 'severity': 'error', 'issue': f'definition {i + 1} has no source'})
+            if len((df.get('text') or '').split()) > 60:
+                find.append({'id': tid, 'severity': 'warn', 'issue': f'definition {i + 1} is over 60 words'})
+        if defs and not 0 <= int(t.get('recommended', 0) or 0) < len(defs):
+            find.append({'id': tid, 'severity': 'error', 'issue': 'recommended points to no definition'})
+    out = {'terms': len(spec.get('terms', [])), 'errors': sum(f['severity'] == 'error' for f in find),
+           'warnings': sum(f['severity'] == 'warn' for f in find), 'findings': find}
+    (d / 'termsCheck.json').write_text(json.dumps(out, indent=2), encoding='utf-8')
+    print(json.dumps({k: out[k] for k in ('terms', 'errors', 'warnings')}))
+
+
+def render_terms(d, L):
+    spec, _ = terms_load(d)
+    chk = json.loads(read(d / 'termsCheck.json')) if (d / 'termsCheck.json').exists() else {}
+    terms = spec.get('terms', [])
+    cats = {}
+    for t in terms:
+        cats.setdefault(t.get('category') or 'other', []).append(t)
+    L += [f"# Glossary terms for review — {spec.get('sectionId', '')}", '', spec.get('summary', ''), '',
+          '**Terms:** ' + ', '.join(f'{len(v)} {k}' for k, v in cats.items()), '',
+          'Each term lists its possible definitions; ★ marks the one recommended. To choose another, say so when you '
+          'reply (for example "use definition 2 for molad").', '']
+    for cat, ts in cats.items():
+        L += [f'## {cat[:1].upper() + cat[1:]}', '']
+        for t in ts:
+            L += [f"### {t.get('term')} · {t.get('lessonId', '')} {t.get('firstPid', '')}", '',
+                  f"> {t.get('inSection', '')}", '', f"*Why:* {t.get('why', '')}", '']
+            for i, df in enumerate(t.get('definitions', [])):
+                star = ' ★' if i == int(t.get('recommended', 0) or 0) else ''
+                src = df.get('source', '') + (f" ({df['url']})" if df.get('url') else '')
+                L.append(f"{i + 1}.{star} {df.get('text', '')} — *{src}*")
+            L.append('')
+    if spec.get('reviewDispositions'):
+        L += ['## What the independent reviewer said, and what changed', '']
+        L += [f"- **{x.get('status', '')}** {x.get('id', '')}: {x.get('finding', '')} — {x.get('change', '')}" for x in spec['reviewDispositions']]
+    if chk.get('findings'):
+        L += ['', '## Automatic checks', ''] + [f"- **{x['severity']}** {x['id']}: {x['issue']}" for x in chk['findings']]
+
+
+def cmd_terms_stage(a):
+    """Write the approved list into the workbook (glossaryTerms/<section>.md and .csv) and save it as a patch."""
+    import csv, io
+    d = Path(a.dir)
+    chk = json.loads(read(d / 'termsCheck.json')) if (d / 'termsCheck.json').exists() else {'errors': 1}
+    if chk.get('errors'):
+        die(f"termsCheck.json has {chk.get('errors')} error(s); nothing staged")
+    spec, _ = terms_load(d)
+    cfg = load_config()
+    sid = spec.get('sectionId') or 'section'
+    folder = Path(cfg.get('glossaryTermsDir', 'glossaryTerms'))
+    md = [f"# Glossary terms: {cfg.get('title', '')}, {sid}", '']
+    buf = io.StringIO(); w = csv.writer(buf)
+    w.writerow(['term', 'category', 'lesson', 'paragraph', 'definition', 'source', 'other definitions'])
+    for t in sorted(spec.get('terms', []), key=lambda t: (t.get('term') or '').lower()):
+        defs = t.get('definitions', [])
+        k = int(t.get('recommended', 0) or 0)
+        best = defs[k] if defs else {}
+        others = [x for i, x in enumerate(defs) if i != k]
+        md += [f"**{t.get('term')}** ({t.get('category', '')}) — {best.get('text', '')} *Source:* {best.get('source', '')}"]
+        md += [f"  - Also: {x.get('text', '')} *Source:* {x.get('source', '')}" for x in others]
+        md.append('')
+        w.writerow([t.get('term'), t.get('category', ''), t.get('lessonId', ''), t.get('firstPid', ''), best.get('text', ''),
+                    best.get('source', ''), ' | '.join(f"{x.get('text', '')} ({x.get('source', '')})" for x in others)])
+    folder.mkdir(exist_ok=True)
+    written = []
+    for name, text in ((f'{sid}.md', '\n'.join(md) + '\n'), (f'{sid}.csv', buf.getvalue())):
+        p = folder / name
+        existed = p.exists()
+        p.write_text(text, encoding='utf-8')
+        written.append((str(p), existed))
+    new = [p for p, existed in written if not existed]
+    if new:
+        subprocess.run(['git', 'add', '-N', '--', *new], check=True)
+    patch = subprocess.run(['git', 'diff', '--binary', '--', *[p for p, _ in written]], capture_output=True, text=True).stdout
+    (d / 'glossaryTerms.patch').write_text(patch, encoding='utf-8')
+    if new:
+        subprocess.run(['git', 'reset', '-q', '--', *new], check=True)
+    for p, existed in written:
+        if existed:
+            subprocess.run(['git', 'checkout', '--', p], check=True)
+        else:
+            Path(p).unlink()
+    print(json.dumps({'terms': len(spec.get('terms', [])), 'patch': 'glossaryTerms.patch', 'patchLines': patch.count('\n')}))
+
+
 # ---------------------------------------------------------------- geography locator maps (GL figures)
 
 GL_PALETTE = {'water': '#dbe8e6', 'land': '#e0cdb0', 'border': '#b9a58a', 'highlight': '#e8a544', 'highlightStroke': '#b0702a',
@@ -1675,21 +1797,40 @@ def cmd_gl_map(a):
         sys.exit(1)
 
 
-# ---------------------------------------------------------------- teaching tools and Fire Finds
-# Both are "interactives": markup placed in a lesson plus new code files. A model builds them into the run's
-# artifacts; these commands check them (statically and in a real browser), show them, and place them.
+# ---------------------------------------------------------------- interactives (teaching tools)
+# An interactive is markup placed in a lesson plus new code files. A model builds it into the run's artifacts;
+# these commands check it (statically and in a real browser), show it, and place it. Other kinds of interactive
+# plug in through FX_KINDS (fxComplete.py, when present, adds the complete edition's kinds).
 
-FX_TYPES = {'tools': ('teachingTool',), 'firefinds': ('informationDiscovery', 'hiddenLesson', 'game')}
+FX_TYPES = {'tools': ('teachingTool',)}
+FX_LABELS = {'tools': 'Teaching tools'}
+FX_HOOKS = {'dirs': [], 'inventory': [], 'static': []}
 FX_EXT = ('.js', '.css', '.html', '.svg', '.png', '.webp', '.jpg', '.jpeg', '.json', '.woff2', '.ttf', '.mp3', '.ogg', '.md', '.txt')
 FX_LIBS = re.compile(r'(?i)\b(three(\.min)?\.js|gsap|jquery|pixi|phaser|babylon|anime(\.min)?\.js|lottie)\b')
-FX_DOC_GLOBS = ('**/*FireFind*Standard*.md', '**/*GameAnimation*Standard*.md', '**/teachingToolCribSource.md',
-                '**/interactiveLearningEnvironment/README.md', '**/ceremonies/README.md', 'fireFinds/README.md',
-                '**/*SemanticWebCodingStandard*.md', '**/*CitationAndSourceEvidenceStandard*.md')
+FX_DOC_GLOBS = ['**/teachingToolCribSource.md', '**/interactiveLearningEnvironment/README.md',
+                '**/*SemanticWebCodingStandard*.md', '**/*CitationAndSourceEvidenceStandard*.md']
+
+
+FX_UNNUMBERED = set()
+
+
+def fx_load_complete():
+    """The complete edition adds more kinds of interactive in fxComplete.py next to this file."""
+    p = HERE / 'fxComplete.py'
+    if p.exists():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('fxComplete', p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.install(sys.modules[__name__])
 
 
 def fx_dirs(cfg):
     tools = cfg.get('teachingToolsDir') or ('teachingToolsCrib' if Path('teachingToolsCrib').is_dir() else 'teachingTools')
-    return {'tools': tools.rstrip('/'), 'firefinds': (cfg.get('fireFindsDir') or 'fireFinds').rstrip('/')}
+    dirs = {'tools': tools.rstrip('/')}
+    for h in FX_HOOKS['dirs']:
+        dirs.update(h(cfg))
+    return dirs
 
 
 def fx_code_files():
@@ -1732,21 +1873,14 @@ def cmd_fx_extract(a):
         'kind': a.kind, 'sectionId': sid, 'figurePrefix': prefix, 'allFigureNumbers': allnums,
         'lessons': [{'lessonId': l['lessonId'], 'level': l['level'], 'title': l['title']} for l in les],
         'sectionInteractives': [f for f in figures_in(doc, sa, sb, les) if re.search(r'-(TT|FF)-', f['figNum'])],
-        'sectionFireFindMarkup': len(re.findall(r'fireFindBadge|data-fireFind=', doc[sa:sb])),
         'dirs': dirs, 'existing': existing,
-        'engines': {
-            'teachingToolEnvironment': 'data-teachingToolEnvironment' in doc,
-            'fireFindsHost': 'data-fireFindsHost' in doc,
-            'fireFindCeremony': 'workbookFireFindCeremony' in alljs,
-            'xpLedger': 'workbookXpLedger' in alljs,
-        },
-        'usedActivityIds': sorted(set(re.findall(r"activityId\s*:\s*['\"]([^'\"]+)['\"]", alljs))),
-        'usedGameIds': sorted(set(re.findall(r"FireFinds\.register\(\s*['\"]([^'\"]+)['\"]", alljs)) | set(re.findall(r'data-fireFind="([^"]+)"', doc))),
-        'xpAmountsInUse': sorted({int(x) for x in re.findall(r'\bxp\s*:\s*(\d+)', alljs)}),
+        'engines': {'teachingToolEnvironment': 'data-teachingToolEnvironment' in doc},
         'stylesheets': re.findall(r'<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"', doc),
         'scripts': re.findall(r'<script\b[^>]*src="([^"]+)"', doc),
         'houseDocs': copied,
     }
+    for h in FX_HOOKS['inventory']:
+        h(res, doc, alljs, sa, sb)
     dump(res, out / 'interactives.inventory.json')
     print(json.dumps({'section': sid, 'existing': len(existing), 'engines': res['engines'], 'houseDocs': len(copied)}))
 
@@ -1904,9 +2038,9 @@ def fx_static(it, kind, inv, root_doc, d):
         errs.append(f'type must be one of {FX_TYPES[kind]}')
     num = (it.get('figNum') or '').strip()
     want_tag = 'TT' if t == 'teachingTool' else 'FF'
-    if t == 'informationDiscovery':
+    if t in FX_UNNUMBERED:
         if num:
-            errs.append('information-only discoveries get no figure number (house rule); remove figNum')
+            errs.append(f'a {t} gets no figure number (house rule); remove figNum')
     else:
         m = FIGNUM.match(num)
         if not m:
@@ -1982,8 +2116,6 @@ def fx_static(it, kind, inv, root_doc, d):
                 errs.append(f'{dst}: no eval, new Function or document.write')
             if re.search(r'''(fetch|import)\(\s*['"]https?://|src\s*=\s*['"]https?://''', c):
                 errs.append(f'{dst}: no code or data loaded from the internet')
-            if 'localStorage' in c and inv['engines'].get('xpLedger'):
-                warns.append(f'{dst}: uses localStorage directly; progress and XP belong to the workbook\'s ledger')
         if dst.endswith('.css'):
             c = read(src)
             code += c
@@ -1994,19 +2126,8 @@ def fx_static(it, kind, inv, root_doc, d):
             errs.append(f'{s} is loaded but is neither a new file nor in the workbook')
     if re.search(r'@keyframes|\.animate\(|requestAnimationFrame|transition\s*:', code) and 'prefers-reduced-motion' not in code:
         errs.append('it animates but never checks prefers-reduced-motion')
-    if kind == 'firefinds' and inv['engines'].get('fireFindCeremony') and t in ('game', 'hiddenLesson', 'informationDiscovery'):
-        if not re.search(r'workbookFireFindCeremony\.register|fireFindsYeshuasSevenSigns\.register', code):
-            errs.append('a Fire Find registers its emblem with workbookFireFindCeremony.register, or a wrapper of it such as fireFindsYeshuasSevenSigns.register (house ceremony API)')
-        if inv['engines'].get('xpLedger') and 'registerPolicy' not in code:
-            errs.append('a Fire Find registers its XP policy with workbookXpLedger.registerPolicy first')
-        for aid in re.findall(r"activityId\s*:\s*['\"]([^'\"]+)['\"]", code):
-            if aid in inv['usedActivityIds']:
-                errs.append(f'activityId {aid!r} is already used; each Fire Find needs its own')
-    if kind == 'firefinds' and t == 'game' and inv['engines'].get('fireFindsHost'):
-        gids = re.findall(r"FireFinds\.register\(\s*['\"]([^'\"]+)['\"]", code)
-        if not gids:
-            errs.append('a game registers with FireFinds.register(gameId, game) (shared field-trip lifecycle)')
-        errs += [f'game id {g!r} is already used' for g in gids if g in inv['usedGameIds']]
+    for h in FX_HOOKS['static']:
+        h(it, kind, t, inv, code, errs, warns)
     for k in ('teachingJob', 'noScriptFallback'):
         if not (it.get(k) or '').strip():
             errs.append(f'{k} is empty')
@@ -2125,7 +2246,7 @@ def cmd_fx_stage(a):
     if written:
         subprocess.run(['git', 'add', '-N', '--', *written], check=True)
     patch = subprocess.run(['git', 'diff', '--binary', '--', HTML_NAME, *written], capture_output=True, text=True).stdout
-    name = a.patch or ('tools.patch' if spec.get('kind') == 'tools' else 'firefinds.patch')
+    name = a.patch or f"{spec.get('kind', 'tools')}.patch"
     (d / name).write_text(patch, encoding='utf-8')
     if not a.keep:
         if written:
@@ -2140,7 +2261,7 @@ def render_interactives(d, L, choices=False):
     spec = json.loads(read(d / 'interactives.json'))
     chk = json.loads(read(d / 'fxCheck.json')) if (d / 'fxCheck.json').exists() and not choices else {'findings': []}
     rev = json.loads(read(d / 'fxReview.json')) if (d / 'fxReview.json').exists() and not choices else {}
-    kind = 'Teaching tools' if spec.get('kind') == 'tools' else 'Fire Finds'
+    kind = FX_LABELS.get(spec.get('kind'), 'Interactives')
     L += [f"# {kind} {'ideas' if choices else 'for review'} — {spec.get('sectionId', '')}", '', spec.get('summary', ''), '']
     for it in spec.get('items', []):
         where = {'after': f"after {it.get('afterPid')}", 'lessonEnd': f"at the end of {it.get('lessonId')}",
@@ -2213,12 +2334,21 @@ def cmd_brief(a):
         lines.append(f"- brief/{item['as']}: {item['use']} (from {src})")
     if missing:
         die('workbook.json brief files missing from this checkout: ' + ', '.join(missing))
+    # Training material the author loaded in the Desk: one folder per role, each with a README saying what it teaches.
+    train = Path('.archon/training')
+    if train.is_dir():
+        shutil.copytree(train, out / 'training', dirs_exist_ok=True)
+        for r in sorted((out / 'training').glob('*/*/README.md')):
+            rel = r.parent.relative_to(out)
+            files = [f for f in r.parent.iterdir() if f.name not in ('README.md', 'notes.json')]
+            if files:
+                lines.append(f"- brief/{rel}/: training material for one role ({len(files)} files; its README says which role and what it teaches)")
     run = str(Path(a.out).resolve())
     (out / 'index.md').write_text('\n'.join(lines).replace('- brief/', f'- {run}/brief/') + '\n', encoding='utf-8')
     tasks = Path(a.out) / 'tasks'
     tasks.mkdir(exist_ok=True)
     for t in sorted((HERE / 'tasks').glob('*.md')):
-        (tasks / t.name).write_text(t.read_text(encoding='utf-8').replace('$ARTIFACTS_DIR', run).replace('$WB_TOOLS', str(HERE / 'wbtools.py')), encoding='utf-8')
+        (tasks / t.name).write_text(t.read_text(encoding='utf-8').replace('$ARTIFACTS_DIR', run).replace('$WB_TOOLS', str(HERE / 'wbtools.py')).replace('<!-- complete -->\n', '').replace('<!-- /complete -->\n', ''), encoding='utf-8')
     print(json.dumps({'brief': [l[2:] for l in lines if l.startswith('- ')], 'tasks': len(list(tasks.glob('*.md')))}))
 
 
@@ -2233,6 +2363,7 @@ def cmd_guard(a):
 
 
 def main():
+    fx_load_complete()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='cmd', required=True)
     x = sub.add_parser('brief'); x.add_argument('--out', required=True); x.add_argument('--section', required=True)
@@ -2247,9 +2378,11 @@ def main():
     x = sub.add_parser('blind'); x.add_argument('--items', required=True); x.add_argument('--out', required=True)
     x = sub.add_parser('solve-compare'); x.add_argument('--items', required=True); x.add_argument('--solved', required=True); x.add_argument('--out', required=True)
     x = sub.add_parser('items-stage'); x.add_argument('--root', default='.'); x.add_argument('--items', required=True); x.add_argument('--out', required=True)
-    x = sub.add_parser('render'); x.add_argument('--kind', choices=('glossary', 'items', 'plan', 'lessons', 'ideas', 'figures', 'interactives', 'interactive-choices'), required=True); x.add_argument('--dir', required=True); x.add_argument('--as', dest='as_name', default='review.md')
+    x = sub.add_parser('render'); x.add_argument('--kind', choices=('glossary', 'items', 'plan', 'lessons', 'ideas', 'figures', 'interactives', 'interactive-choices', 'terms'), required=True); x.add_argument('--dir', required=True); x.add_argument('--as', dest='as_name', default='review.md')
     x = sub.add_parser('lessons-check'); x.add_argument('--dir', required=True); x.add_argument('--lessons'); x.add_argument('--report')
-    x = sub.add_parser('fx-extract'); x.add_argument('--kind', choices=('tools', 'firefinds'), required=True); x.add_argument('--out', required=True); x.add_argument('section')
+    x = sub.add_parser('fx-extract'); x.add_argument('--kind', choices=tuple(FX_TYPES), required=True); x.add_argument('--out', required=True); x.add_argument('section')
+    x = sub.add_parser('terms-check'); x.add_argument('--dir', required=True)
+    x = sub.add_parser('terms-stage'); x.add_argument('--dir', required=True)
     x = sub.add_parser('gl-map'); x.add_argument('--spec', required=True); x.add_argument('--out', required=True)
     x = sub.add_parser('fx-split'); x.add_argument('--dir', required=True)
     x = sub.add_parser('fx-check'); x.add_argument('--dir', required=True); x.add_argument('--no-browser', action='store_true')
@@ -2261,7 +2394,7 @@ def main():
     {'brief': cmd_brief, 'guard': cmd_guard, 'figures-extract': cmd_figures_extract, 'fig-fetch': cmd_fig_fetch, 'fig-check': cmd_fig_check, 'extract': cmd_extract, 'gloss-check': cmd_gloss_check, 'gloss-stage': cmd_gloss_stage, 'items-check': cmd_items_check,
      'blind': cmd_blind, 'solve-compare': cmd_solve_compare, 'items-stage': cmd_items_stage, 'render': cmd_render,
      'lessons-check': cmd_lessons_check, 'integrate-check': cmd_integrate_check,
-     'fx-extract': cmd_fx_extract, 'gl-map': cmd_gl_map, 'fx-split': cmd_fx_split, 'fx-check': cmd_fx_check, 'fx-stage': cmd_fx_stage}[a.cmd](a)
+     'fx-extract': cmd_fx_extract, 'gl-map': cmd_gl_map, 'terms-check': cmd_terms_check, 'terms-stage': cmd_terms_stage, 'fx-split': cmd_fx_split, 'fx-check': cmd_fx_check, 'fx-stage': cmd_fx_stage}[a.cmd](a)
 
 
 if __name__ == '__main__':

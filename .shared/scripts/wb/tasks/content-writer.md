@@ -1,5 +1,7 @@
 # Task: write the planned lessons (content workflow, step 4: one of four independent pathways)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/content/writers/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 Your pathway, lens and output folder are named in your instructions. Four pathways write the same lessons
 independently (two lenses, each written by two different models). Do not read another pathway's folder.
 

@@ -1,5 +1,7 @@
 # Task: merge the two planners' ideas into one menu for the author (content workflow, step 1)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/content/editors/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 Read $ARTIFACTS_DIR/request.txt, $ARTIFACTS_DIR/authorFeedback.md if present, the brief ($ARTIFACTS_DIR/brief/index.md),
 $ARTIFACTS_DIR/sectionText.md, and the two independent idea lists $ARTIFACTS_DIR/ideas/A.json and
 $ARTIFACTS_DIR/ideas/B.json.

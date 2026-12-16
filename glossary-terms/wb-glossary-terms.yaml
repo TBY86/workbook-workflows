@@ -1,0 +1,104 @@
+name: wb-glossary-terms
+description: >-
+  Builds a glossary term list for one section. Finds every word a learner needs defined, sorted by kind, and
+  offers one to three possible definitions for each, with sources. A second model checks every definition; you
+  approve or ask for changes. Ends with a term list (Markdown and CSV) added to your workbook as a git patch.
+
+inputs:
+  section:
+    required: true
+    description: Section number, for example 4
+  notes:
+    default: ""
+    description: Your directions for this run, in your words (optional)
+  reviewer:
+    default: codex
+    description: "codex = independent review by Codex (best); claude = review by Claude (no Codex quota)"
+
+nodes:
+  - id: request
+    bash: |
+      printf '%s\n' "$INPUTS_NOTES" > "$ARTIFACTS_DIR/request.txt"
+      echo "section $INPUTS_SECTION, reviewer $INPUTS_REVIEWER"
+
+  - id: prepare
+    depends_on: [request]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["guard"],["brief","--out","$ARTIFACTS_DIR","--section","$INPUTS.section"],["extract","--out","$ARTIFACTS_DIR","$INPUTS.section"]]'
+
+  - id: terms
+    depends_on: [prepare]
+    loop_group:
+      max_iterations: 8
+      fresh_context: true
+      until_bash: |
+        d=$review.output.decision; t=$review.output.text
+        printf '\n## Glossary terms, %s: %s\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$d" "$t" >> "$ARTIFACTS_DIR/authorFeedback.md"
+        test "$d" = approve
+      nodes:
+        - id: find
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          prompt: |
+            Do the task in $ARTIFACTS_DIR/tasks/terms-find.md.
+            The author's latest feedback, if any (it is also in $ARTIFACTS_DIR/authorFeedback.md):
+            <<<
+            $LOOP_PREV.review.output.text
+            >>>
+
+        - id: check
+          depends_on: [find]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["terms-check","--dir","$ARTIFACTS_DIR"]]'
+
+        - id: verify
+          depends_on: [check]
+          provider: codex
+          model: gpt-6.1-sol
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer == 'codex'"
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/terms-verify.md.
+
+        - id: verify_claude
+          depends_on: [check]
+          provider: claude
+          model: opus
+          mcp: .archon/mcp/research.json
+          when: "$INPUTS.reviewer != 'codex'"
+          prompt: >-
+            Do the task in $ARTIFACTS_DIR/tasks/terms-verify.md. You are the independent reviewer: judge the list
+            fresh, as if someone else made it.
+
+        - id: settle
+          depends_on: [verify, verify_claude]
+          trigger_rule: none_failed_min_one_success
+          provider: claude
+          model: sonnet
+          prompt: Do the task in $ARTIFACTS_DIR/tasks/terms-settle.md.
+
+        - id: present
+          depends_on: [settle]
+          script: wb
+          runtime: bun
+          with:
+            steps: '[["terms-check","--dir","$ARTIFACTS_DIR"],["render","--kind","terms","--dir","$ARTIFACTS_DIR","--as","termsReview.md"]]'
+
+        - id: review
+          depends_on: [present]
+          wait:
+            form: approval
+            attention: >-
+              The glossary terms are ready: termsReview.md in this run's artifacts. Approve to add the list to your
+              workbook, or reject with what to change (for example "drop 'stela'; use definition 2 for 'molad'").
+
+  - id: stage
+    depends_on: [terms]
+    script: wb
+    runtime: bun
+    with:
+      steps: '[["terms-check","--dir","$ARTIFACTS_DIR"],["terms-stage","--dir","$ARTIFACTS_DIR"]]'

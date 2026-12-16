@@ -1,5 +1,7 @@
 # Task: choose which lessons need a helper figure (figures workflow)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/figures/planner/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 A figure earns its place when it makes something easier to grasp or inspect than words alone: a source the
 learner should see with their own eyes, a sequence, a comparison, a sky geometry, a map. Decoration does not.
 
@@ -36,7 +38,6 @@ interactive the student uses to inspect, compare, sequence, classify, retrieve o
 needs. Choose it from brief/interactive/teachingToolCribSource.md (sections 2 and 3: name the learner action and
 the least complex pattern that does the job; never gamify for its own sake). It is built and tested in this run.
 Give "idea" (what the student does, step by step), "learnerAction" and "noScriptFallback".
-Fire Finds (FF) are hidden discoveries and games; they have their own workflow, so do not propose them here.
 
 All categories share one letter sequence per lesson: the next free letter after every number already used in
 that lesson, whatever its category. Place each figure after a paragraph id.

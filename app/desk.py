@@ -21,26 +21,81 @@ STARTER = PACK / 'starter'
 PORT = int(os.environ.get('DESK_PORT', '3091'))
 
 WORKFLOWS = [
-    {'id': 'wb-content', 'title': 'Write intermediate and advanced lessons',
+    {'id': 'wb-content', 'short': 'Lessons', 'order': 1, 'title': 'Write intermediate and advanced lessons',
      'about': 'Reads your beginner lessons and offers ideas for deeper lessons. You pick; four writer and editor '
               'pairs write them in your voice; a final editor combines the best. You approve before anything is placed.',
      'inputs': [{'name': 'pathways', 'label': 'Writing teams', 'choices': [['4', 'Four (Claude and Codex)'], ['2', 'Two (Claude only)']]}],
      'patch': 'lessons.patch'},
-    {'id': 'wb-glossary', 'title': 'Build the glossary',
-     'about': 'Finds every word a learner needs defined, marks it in the page, writes the definition into the '
-              'glossary, plans each word\'s ladder of reminders, and suggests the rare gold quiz word.',
+    {'id': 'wb-glossary-terms', 'short': 'Glossary terms', 'order': 3, 'title': 'Glossary terms',
+     'about': 'Finds every word a learner needs defined in a section and offers one to three possible definitions '
+              'for each, with sources, checked by a second model. You choose; the list is added to your workbook.',
      'inputs': [{'name': 'reviewer', 'label': 'Second opinion from', 'choices': [['codex', 'Codex'], ['claude', 'Claude']]}],
-     'patch': 'glossary.patch'},
-    {'id': 'wb-figures', 'title': 'Add helper figures',
+     'patch': 'glossaryTerms.patch'},
+    {'id': 'wb-figures', 'short': 'Figures', 'order': 2, 'title': 'Add helper figures',
      'about': 'Chooses which lessons need a picture, chart, timeline, locator map or interactive teaching tool; '
               'finds real images in open archives or draws them in your colours; builds and browser-tests the tools; '
               'numbers, captions and cites everything like your existing figures.',
      'inputs': [{'name': 'reviewer', 'label': 'Second opinion from', 'choices': [['codex', 'Codex'], ['claude', 'Claude']]}],
      'patch': 'figures.patch'},
 ]
-WORKFLOWS = [w for w in WORKFLOWS if (PACK / w['id'].removeprefix('wb-')).is_dir()]  # editions ship different sets
-REVIEW_FILES = ['ideasReview.md', 'lessonsReview.md', 'glossaryReview.md', 'figureChoices.md', 'figuresReview.md',
-                'toolsReview.md']
+
+
+# Training material: what each tool or role learns from the teacher's own examples. Each entry is one tab.
+# 'dir' is where the material is kept in the workbook (committed, so runs see it); 'guides' are the author's
+# written instructions shown in the same tab; the voice tool's samples live with the app (voice/corpus).
+TRAINING = {
+    'wb-content': [
+        {'id': 'voice', 'title': 'Write like me', 'kind': 'voice',
+         'learns': 'how you sound. The voice tool studies everything here; every writer and the final editor check their drafts against it.',
+         'ask': 'Upload as much of your own writing as you can: lessons, sermons, articles, letters. More is better; each piece should be at least 50 words and written by you.'},
+        {'id': 'research', 'title': 'Researchers', 'kind': 'text', 'dir': '.archon/training/content/research', 'guides': ['evidence'],
+         'learns': 'which sources you trust and how you cite them.',
+         'ask': 'Add reading lists, bibliographies, or passages with citations done the way you want.'},
+        {'id': 'ideas', 'title': 'Idea planners', 'kind': 'text', 'dir': '.archon/training/content/ideas', 'guides': ['lenses'],
+         'learns': 'what a good deeper lesson looks like for your learners.',
+         'ask': 'Add outlines or descriptions of intermediate and advanced lessons you consider strong.'},
+        {'id': 'writers', 'title': 'Writers', 'kind': 'text', 'dir': '.archon/training/content/writers', 'guides': ['style'],
+         'learns': 'the shape of your finished lessons: length, openings, examples, endings.',
+         'ask': 'Add finished intermediate or advanced lessons you wrote. They show the target; the voice tool handles how you sound.'},
+        {'id': 'editors', 'title': 'Editors', 'kind': 'text', 'dir': '.archon/training/content/editors',
+         'learns': 'what you fix and what you leave alone.',
+         'ask': 'Add your editing checklist, or before-and-after passages you edited yourself.'},
+    ],
+    'wb-figures': [
+        {'id': 'planner', 'title': 'Figure planner', 'kind': 'text', 'dir': '.archon/training/figures/planner',
+         'learns': 'where a figure earns its place and which kinds you use.',
+         'ask': 'Describe or paste lesson passages that have a figure you like, and say why the figure helps there.'},
+        {'id': 'maker', 'title': 'Figure maker', 'kind': 'image', 'dir': '.archon/author/figureExamples',
+         'learns': 'the look of your figures: colours, lettering, line weight, layout.',
+         'ask': 'Upload figures whose look new figures should copy, each with a note on what to copy.'},
+        {'id': 'captions', 'title': 'Captions and credits', 'kind': 'text', 'dir': '.archon/training/figures/captions',
+         'learns': 'how you number, caption and credit figures.',
+         'ask': 'Paste captions and image credits written the way you want them.'},
+        {'id': 'tools', 'title': 'Teaching-tool builder', 'kind': 'mixed', 'dir': '.archon/training/figures/tools',
+         'learns': 'what your interactive teaching tools do and look like.',
+         'ask': 'Upload screenshots of interactive tools you like, or describe them: what the student does, step by step.'},
+    ],
+    'wb-glossary-terms': [
+        {'id': 'finder', 'title': 'Term finder', 'kind': 'text', 'dir': '.archon/training/glossaryTerms/finder',
+         'learns': 'which words your learners need defined, and which they do not.',
+         'ask': 'Add glossary term lists from your earlier material, or lists of words your students struggled with.'},
+        {'id': 'definer', 'title': 'Definition writer', 'kind': 'text', 'dir': '.archon/training/glossaryTerms/definer',
+         'learns': 'how you define a word: length, tone, examples, sources.',
+         'ask': 'Paste definitions you wrote or like, and name the dictionaries and references you trust.'},
+    ],
+}
+REVIEW_STAGES = {'ideasReview.md': 'Lesson ideas', 'lessonsReview.md': 'Lessons',
+                 'termsReview.md': 'Glossary terms', 'figureChoices.md': 'Figure choices', 'figuresReview.md': 'Figures',
+                 'toolsReview.md': 'Teaching tools'}
+try:  # the complete edition adds its workflows; the open edition has no complete.py
+    sys.path.insert(0, str(PACK / 'app'))
+    import complete
+    WORKFLOWS += complete.WORKFLOWS; TRAINING.update(complete.TRAINING); REVIEW_STAGES.update(complete.REVIEW_STAGES)
+except ImportError:
+    pass
+WORKFLOWS = sorted((w for w in WORKFLOWS if (PACK / w['id'].removeprefix('wb-')).is_dir()), key=lambda w: w.get('order', 9))  # only workflows this copy has
+TEXT_TYPES = ('.txt', '.md', '.markdown', '.html', '.htm', '.docx', '.pdf')
+IMAGE_TYPES = ('.png', '.jpg', '.jpeg', '.svg', '.webp', '.gif')
 AUTHOR_FILES = {'rules': 'rules.md', 'lenses': 'lenses.md', 'mission': 'mission.md', 'style': 'style.md', 'evidence': 'evidence.md'}
 
 
@@ -149,7 +204,8 @@ def act_state(_):
     out = {'workbook': str(wb) if wb else s.get('workbook', ''), 'ready': bool(wb), 'base': s.get('base', 'HEAD'),
            'workflows': WORKFLOWS, 'voice': voice,
            'toolsBuilt': (PACK / 'venv' / 'bin' / 'write-like-me-mcp').exists(),
-           'archon': shutil.which('archon') is not None}
+           'archon': shutil.which('archon') is not None, 'training': training_state(wb),
+           'edition': 'complete' if (PACK / 'app' / 'complete.py').exists() else 'open'}
     if wb:
         cfg = wb_config(wb)
         ex = wb / '.archon' / 'author' / 'figureExamples'
@@ -244,6 +300,153 @@ def act_figure_example(body):
         notes = d / 'README.md'
         notes.write_text((notes.read_text() if notes.exists() else '# Example figures\n\n') + f"- {name}: {body['note'].strip()}\n")
     commit(wb, f'Add figure example {name}', ['.archon/author/figureExamples'])
+    return act_state(None)
+
+
+def extract_text(name, data):
+    """Plain text from an uploaded document: text, Markdown, HTML, Word (.docx) or PDF (when pdftotext is installed)."""
+    ext = Path(name).suffix.lower()
+    if ext == '.docx':
+        import zipfile, io
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            xml = z.read('word/document.xml').decode('utf-8', 'replace')
+        xml = re.sub(r'</w:p>', '\n\n', xml)
+        return html.unescape(re.sub(r'<[^>]+>', '', xml)).strip()
+    if ext == '.pdf':
+        if not shutil.which('pdftotext'):
+            raise ValueError('Reading PDFs needs pdftotext (poppler-utils). Save the file as text or Word instead.')
+        r = subprocess.run(['pdftotext', '-layout', '-', '-'], input=data, capture_output=True, timeout=120)
+        return r.stdout.decode('utf-8', 'replace').strip()
+    text = data.decode('utf-8', 'replace')
+    if ext in ('.html', '.htm'):
+        text = re.sub(r'(?is)<(script|style)\b.*?</\1>', '', text)
+        text = html.unescape(re.sub(r'<[^>]+>', ' ', re.sub(r'(?i)</(p|h\d|li|div)>', '\n\n', text)))
+        text = re.sub(r'[ \t]+', ' ', text)
+    return text.strip()
+
+
+def upload_bytes(body):
+    if body.get('data'):
+        data = base64.b64decode(body['data'])
+    else:
+        data = (body.get('text') or '').encode('utf-8')
+    if len(data) > 25_000_000:
+        raise ValueError('Files must be under 25 MB.')
+    return data
+
+
+def trainee(wf_id, tid):
+    return next((t for t in TRAINING.get(wf_id, []) if t['id'] == tid), None)
+
+
+def training_state(wb):
+    out = {}
+    for w in WORKFLOWS:
+        tabs = []
+        for t in TRAINING.get(w['id'], []):
+            tab = {k: t[k] for k in ('id', 'title', 'kind', 'learns', 'ask')}
+            if t['kind'] == 'voice':
+                d = PACK / 'voice' / 'corpus'
+                files = sorted(d.glob('*.txt')) if d.exists() else []
+                tab['files'] = [{'name': f.name, 'words': len(f.read_text(errors='replace').split())} for f in files]
+            else:
+                d = wb / t['dir'] if wb else None
+                files = sorted(f for f in d.iterdir() if f.is_file() and f.name not in ('README.md', 'notes.json')) if d and d.exists() else []
+                tab['files'] = [{'name': f.name, 'words': len(f.read_text(errors='replace').split()) if f.suffix == '.md' else None}
+                                for f in files]
+            tab['guides'] = {g: (wb / '.archon' / 'author' / AUTHOR_FILES[g]).read_text()
+                             if wb and (wb / '.archon' / 'author' / AUTHOR_FILES[g]).exists() else '' for g in t.get('guides', [])}
+            tabs.append(tab)
+        out[w['id']] = tabs
+    return out
+
+
+def write_training_readme(wb, t, wf_title):
+    d = wb / t['dir']
+    notes = d / 'notes.json'
+    meta = json.loads(notes.read_text()) if notes.exists() else {}
+    lines = [f"# Training material: {t['title']} ({wf_title})", '',
+             f"The author added these examples of their own work for this role. What to learn from them: {t['learns']}",
+             'Follow their pattern; they outrank general habits.', '']
+    for f in sorted(p for p in d.iterdir() if p.is_file() and p.name not in ('README.md', 'notes.json')):
+        lines.append(f"- {f.name}" + (f": {meta[f.name]}" if meta.get(f.name) else ''))
+    (d / 'README.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def act_training_add(body):
+    wb = workbook()
+    wf = next((w for w in WORKFLOWS if w['id'] == body.get('workflow')), None)
+    t = trainee(body.get('workflow'), body.get('tab'))
+    if not wf or not t:
+        return {'error': 'unknown training tab'}
+    name = body.get('name') or 'pasted.txt'
+    ext = Path(name).suffix.lower()
+    data = upload_bytes(body)
+    if t['kind'] == 'voice':
+        if ext not in TEXT_TYPES:
+            return {'error': f'{name}: the voice tool reads text, Word or PDF files.'}
+        text = extract_text(name, data)
+        if len(text.split()) < 50:
+            return {'error': f'{name}: a voice sample needs at least 50 words of your own writing.'}
+        d = PACK / 'voice' / 'corpus'; d.mkdir(parents=True, exist_ok=True)
+        (d / (safe_name(Path(name).stem, 'sample') + '.txt')).write_text(text, encoding='utf-8')
+        return {'ok': True}
+    if not wb:
+        return {'error': 'Open a workbook first.'}
+    d = wb / t['dir']; d.mkdir(parents=True, exist_ok=True)
+    if ext in IMAGE_TYPES and t['kind'] in ('image', 'mixed'):
+        out = d / safe_name(name)
+        out.write_bytes(data)
+    elif ext in TEXT_TYPES and t['kind'] in ('text', 'mixed'):
+        text = extract_text(name, data)
+        if not text.strip():
+            return {'error': f'{name}: no text found in it.'}
+        out = d / (safe_name(Path(name).stem, 'example') + '.md')
+        out.write_text(text + '\n', encoding='utf-8')
+    else:
+        return {'error': f"{name}: this tab takes {'images' if t['kind'] == 'image' else 'text, Word or PDF files'}."}
+    if body.get('note', '').strip():
+        notes = d / 'notes.json'
+        meta = json.loads(notes.read_text()) if notes.exists() else {}
+        meta[out.name] = body['note'].strip(); notes.write_text(json.dumps(meta, indent=2))
+    if t['dir'] == '.archon/author/figureExamples' and body.get('note', '').strip():
+        r = d / 'README.md'  # the existing figure-example notes file the figures workflow reads
+        r.write_text((r.read_text() if r.exists() else '# Example figures\n\n') + f"- {out.name}: {body['note'].strip()}\n")
+    else:
+        write_training_readme(wb, t, wf['title'])
+    if not body.get('noCommit'):
+        commit(wb, f"Training material for {wf['title']}: {t['title']}", [t['dir']])
+    return {'ok': True}
+
+
+def act_training_done(body):
+    """After a batch of uploads: commit the workbook material once, and refresh the voice tool's profile."""
+    wb = workbook()
+    wf = next((w for w in WORKFLOWS if w['id'] == body.get('workflow')), None)
+    t = trainee(body.get('workflow'), body.get('tab'))
+    if t and t['kind'] == 'voice':
+        sh(['bash', str(PACK / 'bin' / 'setup.sh'), '--voice-only'], cwd=PACK, timeout=900)
+    elif t and wb and wf:
+        commit(wb, f"Training material for {wf['title']}: {t['title']}", [t['dir']])
+    return act_state(None)
+
+
+def act_training_remove(body):
+    wb = workbook()
+    wf = next((w for w in WORKFLOWS if w['id'] == body.get('workflow')), None)
+    t = trainee(body.get('workflow'), body.get('tab'))
+    if not t:
+        return {'error': 'unknown training tab'}
+    d = PACK / 'voice' / 'corpus' if t['kind'] == 'voice' else wb / t['dir']
+    f = d / safe_name(body.get('name', ''))
+    if f.is_file() and f.name not in ('README.md', 'notes.json'):
+        f.unlink()
+        if t['kind'] == 'voice':
+            sh(['bash', str(PACK / 'bin' / 'setup.sh'), '--voice-only'], cwd=PACK, timeout=900)
+        else:
+            write_training_readme(wb, t, wf['title']) if t['dir'] != '.archon/author/figureExamples' else None
+            git(wb, 'add', '-A', '--', t['dir'])
+            commit(wb, f"Remove training material {f.name}", [t['dir']])
     return act_state(None)
 
 
@@ -351,13 +554,14 @@ def act_run(body):
         return {'error': 'unknown run'}
     info = archon_json(['workflow', 'get', rec['id']], rec['checkout'])
     art = artifacts_dir(info)
-    reviews = sorted((f for f in REVIEW_FILES if (art / f).exists()), key=lambda f: (art / f).stat().st_mtime)
+    reviews = sorted((f for f in REVIEW_STAGES if (art / f).exists()), key=lambda f: (art / f).stat().st_mtime)
     wf = next(w for w in WORKFLOWS if w['id'] == rec['workflow'])
     patch = art / wf['patch']
     nodes = [{'id': n.get('node_id') or n.get('id'), 'status': n.get('status')} for n in (info.get('nodes') or [])]
     meta = info.get('metadata') or {}
     return {**rec, 'status': info.get('status'), 'pause': meta.get('pause_cause'), 'cost': meta.get('total_cost_usd'),
             'nodes': nodes, 'review': reviews[-1] if reviews else None, 'reviews': reviews,
+            'stages': {f: REVIEW_STAGES[f] for f in reviews}, 'rounds': rec.get('rounds', []),
             'patch': wf['patch'] if patch.exists() else None,
             'feedback': (art / 'authorFeedback.md').read_text() if (art / 'authorFeedback.md').exists() else ''}
 
@@ -370,6 +574,18 @@ def act_decide(body):
     text = (body.get('text') or ('Approved.' if decision == 'approve' else '')).strip()
     if decision == 'reject' and not text:
         return {'error': 'Say what should change.'}
+    # Keep this round: the review page as the teacher saw it, and what they decided (the left-hand steps).
+    info = archon_json(['workflow', 'get', rec['id']], rec['checkout'])
+    art = artifacts_dir(info)
+    reviews = sorted((f for f in REVIEW_STAGES if (art / f).exists()), key=lambda f: (art / f).stat().st_mtime)
+    rounds = rec.setdefault('rounds', [])
+    if reviews:
+        rd = RUNS / f"{rec['id']}.rounds"; rd.mkdir(exist_ok=True)
+        n = len(rounds) + 1
+        shutil.copyfile(art / reviews[-1], rd / f'{n:02d}-{reviews[-1]}')
+        rounds.append({'n': n, 'file': f'{n:02d}-{reviews[-1]}', 'stage': REVIEW_STAGES[reviews[-1]],
+                       'decision': decision, 'text': text, 'at': time.time()})
+        (RUNS / f"{rec['id']}.json").write_text(json.dumps(rec, indent=2))
     log = open(RUNS / f"{rec['id']}.log", 'a')
     subprocess.Popen(['archon', 'workflow', decision, rec['id'], text], cwd=rec['checkout'],
                      stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -435,12 +651,14 @@ def act_finish(body):
         git(wb, 'worktree', 'remove', '--force', rec['checkout'])
     if rec:
         (RUNS / f"{rec['id']}.json").unlink(missing_ok=True)
+        shutil.rmtree(RUNS / f"{rec['id']}.rounds", ignore_errors=True)
     return act_runs(None)
 
 
 ACTIONS = {'state': act_state, 'open': act_open_workbook, 'new': act_new_workbook, 'setup': act_setup,
            'voice-add': act_voice_add, 'voice-remove': act_voice_remove, 'author': act_author_save,
-           'figure-example': act_figure_example, 'lessons': act_add_lessons, 'start': act_start, 'runs': act_runs,
+           'figure-example': act_figure_example, 'training-add': act_training_add,
+           'training-done': act_training_done, 'training-remove': act_training_remove, 'lessons': act_add_lessons, 'start': act_start, 'runs': act_runs,
            'run': act_run, 'decide': act_decide, 'cancel': act_cancel, 'apply': act_apply, 'finish': act_finish}
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.md': 'text/plain; charset=utf-8',
          '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -470,9 +688,15 @@ class Handler(BaseHTTPRequestHandler):
             rec = run_record(q.get('run', [''])[0])
             if not rec:
                 return self.send(404, {'error': 'unknown run'})
+            rel = q.get('path', [''])[0]
+            if rel.startswith('rounds/'):
+                base = (RUNS / f"{rec['id']}.rounds").resolve()
+                f = (base / rel.removeprefix('rounds/')).resolve()
+                if base in f.parents and f.is_file():
+                    return self.send(200, f.read_bytes(), TYPES.get(f.suffix.lower(), 'application/octet-stream'))
             info = archon_json(['workflow', 'get', rec['id']], rec['checkout'])
             base = artifacts_dir(info).resolve()
-            f = (base / q.get('path', [''])[0]).resolve()
+            f = (base / rel).resolve()
             if base not in f.parents or not f.is_file():
                 return self.send(404, {'error': 'not found'})
             return self.send(200, f.read_bytes(), TYPES.get(f.suffix.lower(), 'application/octet-stream'))

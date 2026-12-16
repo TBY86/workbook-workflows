@@ -3,27 +3,42 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Teacher's Desk</title>
+    <title>Workbook Builder</title>
     <link rel="stylesheet" href="desk.css">
 </head>
 <body>
     <header class="top">
-        <h1>Teacher's Desk</h1>
+        <h1>Workbook Builder</h1>
         <p id="wbName" class="wbName"></p>
+        <span id="edition" class="edition"></span>
     </header>
-    <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="start">1 · Workbook</button>
-        <button role="tab" data-tab="voice">2 · Your voice</button>
-        <button role="tab" data-tab="lessons">3 · Beginner lessons</button>
-        <button role="tab" data-tab="figures">4 · Figure style</button>
-        <button role="tab" data-tab="run">5 · Run a workflow</button>
-        <button role="tab" data-tab="review">6 · Review <span id="waitBadge" class="badge" hidden></span></button>
-    </nav>
-    <main>
-        <section id="tab-start" class="tab">
-            <h2>Your workbook</h2>
-            <p class="hint">A workbook is a folder holding your lesson page, its glossary and its question bank. Every change the workflows make arrives as a proposal you approve, and is saved as a git commit you can undo.</p>
-            <div class="cards two">
+
+    <!-- Layer 1: one tab per workflow, then the workbook itself -->
+    <nav class="tabs" id="wfTabs" role="tablist" aria-label="Workflows"></nav>
+
+    <!-- A workflow: the run navigator on the left, the chosen step on the right -->
+    <div id="wfPanel" class="wfPanel" hidden>
+        <aside class="runNav" aria-label="Steps">
+            <p id="wfAbout" class="hint small"></p>
+            <button type="button" class="navBtn" data-nav="train">Training material</button>
+            <button type="button" class="navBtn" data-nav="start">Start a run</button>
+            <h3 class="navHead">Runs</h3>
+            <ul id="runNav" class="runList"></ul>
+        </aside>
+        <main id="wfMain" class="wfMain"></main>
+    </div>
+
+    <!-- The workbook: open or create one, set up the tools, house rules, beginner lessons -->
+    <main id="wbPanel" class="wbPanel" hidden>
+        <nav class="subTabs" role="tablist" aria-label="Workbook">
+            <button type="button" role="tab" data-wbtab="open">Workbook</button>
+            <button type="button" role="tab" data-wbtab="tools">Tools</button>
+            <button type="button" role="tab" data-wbtab="rules">House rules</button>
+            <button type="button" role="tab" data-wbtab="lessons">Beginner lessons</button>
+        </nav>
+        <section data-wbpane="open">
+            <p class="hint">A workbook is a folder holding your lesson page and everything the workflows add to it. Every change arrives as a proposal you approve, and is saved as a git commit you can undo.</p>
+            <div class="cards">
                 <form id="openForm" class="card">
                     <h3>Open a workbook</h3>
                     <label>Folder <input name="path" placeholder="/home/me/myWorkbook" required></label>
@@ -37,31 +52,23 @@
                     <button>Create</button>
                 </form>
             </div>
+        </section>
+        <section data-wbpane="tools" hidden>
             <div class="card">
                 <h3>Tools</h3>
                 <p id="toolStatus" class="hint"></p>
-                <button id="setupBtn">Set up the tools</button>
+                <button type="button" id="setupBtn">Set up the tools</button>
                 <pre id="setupLog" class="log" hidden></pre>
             </div>
         </section>
-
-        <section id="tab-voice" class="tab" hidden>
-            <h2>Your voice</h2>
-            <p class="hint">Upload a few things you have written (plain text or Markdown, a few hundred words or more each): sermons, articles, lessons. The writers study them to sound like you.</p>
-            <div class="card">
-                <label class="drop">Choose writing samples <input id="voiceFiles" type="file" accept=".txt,.md,.markdown,.html,.htm" multiple></label>
-                <ul id="voiceList" class="list"></ul>
-            </div>
-            <h3>Your rules and standards</h3>
-            <p class="hint">Every writer, editor and reviewer reads these. Write them the way you would brief a new assistant.</p>
-            <div class="editorTabs" id="authorTabs"></div>
-            <textarea id="authorText" rows="16"></textarea>
-            <button id="authorSave">Save</button> <span id="authorSaved" class="ok" hidden>Saved.</span>
+        <section data-wbpane="rules" hidden>
+            <p class="hint">Every role in every workflow reads these. Write them the way you would brief a new assistant.</p>
+            <div class="editorTabs" id="ruleTabs"></div>
+            <textarea id="ruleText" rows="18" aria-label="House rule text"></textarea>
+            <button type="button" id="ruleSave">Save</button> <span id="ruleSaved" class="ok" hidden>Saved.</span>
         </section>
-
-        <section id="tab-lessons" class="tab" hidden>
-            <h2>Beginner lessons</h2>
-            <p class="hint">Paste your beginner lessons for a section. The content workflow builds intermediate and advanced lessons from them; the glossary and figures workflows work on everything in the section.</p>
+        <section data-wbpane="lessons" hidden>
+            <p class="hint">Paste your beginner lessons for a section. The lessons workflow builds intermediate and advanced lessons from them; the figures and glossary workflows work on everything in the section.</p>
             <table class="sections"><thead><tr><th>Section</th><th>Beginner</th><th>Intermediate</th><th>Advanced</th></tr></thead><tbody id="sectionRows"></tbody></table>
             <form id="lessonForm" class="card">
                 <div class="row"><label>Section number <input name="section" inputmode="numeric" required size="4"></label>
@@ -71,30 +78,6 @@
                 <button type="button" id="addLesson" class="secondary">+ Another lesson</button>
                 <button>Add to my workbook</button>
             </form>
-        </section>
-
-        <section id="tab-figures" class="tab" hidden>
-            <h2>Figure style</h2>
-            <p class="hint">The figures workflow already studies the figures in your workbook (numbering, captions, colours). Upload a few examples of figures you like, with a note on what to copy, and it will match them.</p>
-            <form id="figForm" class="card">
-                <label class="drop">Choose an image <input name="file" type="file" accept="image/*" required></label>
-                <label>What should new figures copy from it? <input name="note" placeholder="Muted colours, hand-lettered labels, thin ink lines"></label>
-                <button>Upload</button>
-            </form>
-            <div id="figList" class="gallery"></div>
-        </section>
-
-        <section id="tab-run" class="tab" hidden>
-            <h2>Run a workflow</h2>
-            <div id="wfCards" class="cards"></div>
-        </section>
-
-        <section id="tab-review" class="tab" hidden>
-            <h2>Review and approve</h2>
-            <div class="split">
-                <aside><ul id="runList" class="runs"></ul></aside>
-                <article id="runView" class="runView"><p class="hint">Choose a run.</p></article>
-            </div>
         </section>
     </main>
     <div id="toast" class="toast" role="status" hidden></div>

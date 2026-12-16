@@ -1,5 +1,7 @@
 # Task: propose intermediate and advanced lesson ideas (content workflow, step 1)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/content/ideas/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 You are one of two independent planners. The other planner works under the other lens and you will not see
 its work. Your lens is named in your instructions; read it in $ARTIFACTS_DIR/brief/lenses.md.
 

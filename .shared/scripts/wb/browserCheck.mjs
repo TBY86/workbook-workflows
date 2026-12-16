@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Opens a workbook page in headless Chromium and checks new teaching tools or Fire Finds in it.
+// Opens a workbook page in headless Chromium and checks new interactive pieces in it (clicks, keyboard, phone, motion).
 // Usage: node browserCheck.mjs spec.json out.json
 // spec: { root, page, shots, targets: [{ id, selector, clicks: [selector...] }], baselineErrors: [] }
 // Uses only Node built-ins (http, WebSocket) and a Chromium already on the machine:

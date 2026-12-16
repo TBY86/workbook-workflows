@@ -1,5 +1,7 @@
 # Task: establish the evidence every draft will share (content workflow, step 3)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/content/research/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 Read $ARTIFACTS_DIR/plan.json, $ARTIFACTS_DIR/authorFeedback.md, $ARTIFACTS_DIR/brief/evidence.md and $ARTIFACTS_DIR/brief/rules.md
 (evidenceStatus, documentaryProvenance, noFabrication, visibleEvidence).
 

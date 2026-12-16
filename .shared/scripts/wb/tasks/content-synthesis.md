@@ -1,5 +1,7 @@
 # Task: synthesize the four drafts into one set of lessons (content workflow, step 5)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/content/writers/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 Four pathways wrote the same planned lessons independently:
   p1 = lens A written by Claude, edited by Codex     p2 = lens B written by Claude, edited by Codex
   p3 = lens A written by Codex, edited by Claude     p4 = lens B written by Codex, edited by Claude

@@ -1,5 +1,7 @@
 # Task: make the approved figures (figures workflow)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/figures/captions/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 Read $ARTIFACTS_DIR/figures.json, $ARTIFACTS_DIR/figures.inventory.json (palette and house style), $ARTIFACTS_DIR/brief/figureExamples/ (when present: the look to match),
 $ARTIFACTS_DIR/authorFeedback.md, and when present $ARTIFACTS_DIR/figReview.json and $ARTIFACTS_DIR/figCheck.json
 (fix every error). Only the figures the author approved are in figures.json.

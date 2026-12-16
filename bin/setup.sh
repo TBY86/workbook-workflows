@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
+VOICE_ONLY=; [ "${1:-}" = --voice-only ] && { VOICE_ONLY=1; shift; }
 if [ ! -x venv/bin/write-like-me-mcp ] || [ "${REBUILD:-}" = 1 ]; then
 python3.12 -m venv venv
 venv/bin/python -m pip install --quiet --upgrade pip
@@ -18,10 +19,11 @@ import json, sys, pathlib
 root = pathlib.Path(sys.argv[1])
 cfg = {"active_profile": "workbookVoice",
        "data_dir": str(root / "state/voiceProfile"),
-       "profiles": {"workbookVoice": {"sources": sorted(str(p) for p in (root / "voice/corpus").glob("*.txt"))}},
+       "profiles": {"workbookVoice": {"sources": [str(root / "voice/corpus")]}},  # the whole folder: the tool rebuilds when files change
        "llm": {"enabled": False}}
 (root / "voice/profile.json").write_text(json.dumps(cfg, indent=2) + "\n")
 PY
+[ -n "$VOICE_ONLY" ] && { echo "voice profile updated"; exit 0; }
 echo "setup done: $ROOT"
 
 # MCP configs. Every entry starts bin/mcp-serve through sh, which expands $HOME when the server starts:

@@ -8,7 +8,7 @@
   },
   "entrypoints": {
     "content": "content/wb-content.yaml",
-    "glossary": "glossary/wb-glossary.yaml",
-    "figures": "figures/wb-figures.yaml"
+    "figures": "figures/wb-figures.yaml",
+    "glossaryTerms": "glossary-terms/wb-glossary-terms.yaml"
   }
 }

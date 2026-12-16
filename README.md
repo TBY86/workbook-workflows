@@ -5,7 +5,7 @@ AI workflows that help a teacher grow a workbook from their own beginner lessons
 | Workflow | What it makes | Where you decide |
 |---|---|---|
 | **Write intermediate and advanced lessons** (`wb-content`) | deeper lessons built on a section's beginner lessons, written by four independent writer and editor pairs and combined by a final editor | which lesson ideas to write; the finished lessons |
-| **Build the glossary** (`wb-glossary`) | every term a learner needs: marked in the page, defined in the glossary, laddered (first mark, reminders, quiet support), cited, with the rare gold quiz word and its quiz | the finished glossary chart |
+| **Glossary terms** (`wb-glossary-terms`) | every word a learner needs defined in a section, sorted by kind, with one to three possible definitions each from real references, checked by a second model | the term list |
 | **Add helper figures** (`wb-figures`) | figures where a picture teaches, in every category: real images from open archives; charts, diagrams, timelines and comparisons drawn in your colours; locator maps drawn from real map data; and interactive teaching tools, built and tested in a real browser. Numbered, captioned and cited like your existing figures | which figures to make; the finished figures; the finished tools |
 
 Nothing reaches your workbook until you approve it: each workflow ends with a patch that you apply with
@@ -13,7 +13,7 @@ one click, saved as a git commit you can undo.
 
 Built on [Archon](https://archon.diy). The writers and editors are Claude and (optionally) Codex.
 
-## The Teacher's Desk
+## The Workbook Builder
 
 A small app in your browser that runs everything:
 
@@ -21,19 +21,24 @@ A small app in your browser that runs everything:
 bin/desk          # opens http://127.0.0.1:3091
 ```
 
-1. **Workbook**: open your workbook folder, or start a new one from the starter workbook. Press "Set up the tools".
-2. **Your voice**: upload samples of your writing, and write your rules, writing lenses, mission, style and
-   evidence standards. Every writer and reviewer reads them.
-3. **Beginner lessons**: paste your beginner lessons for a section.
-4. **Figure style**: upload example figures you want new figures to match.
-5. **Run a workflow**: pick a workflow and a section, add notes, press Start.
-6. **Review**: when a workflow needs you, read its review page, then approve or say what to change, in your
-   own words. When it finishes, press "Apply to my workbook".
+- **Top tabs, one per workflow** (Lessons, Figures, Glossary terms), and **Workbook** on the right: open your
+  workbook folder or start a new one, set up the tools, write the house rules every role follows, and paste your
+  beginner lessons.
+- **Inside a workflow, the left-hand buttons** walk a run from start to finish:
+  - **Training material** holds one tab for each tool or role that learns from your own work. Load as much as
+    you like: text, Word, PDF, web pages, or images where a tab asks for them.
+    - Lessons: Write like me (your own writing, for the voice tool), Researchers, Idea planners, Writers, Editors.
+    - Figures: Figure planner, Figure maker, Captions and credits, Teaching-tool builder.
+    - Glossary terms: Term finder, Definition writer.
+  - **Start a run**: pick a section, add directions, press Start.
+  - **Runs**: each run lists its steps as it goes: the input, every review round with your decision, the page
+    waiting for you now, and the finished changes. Approve or say what to change in your own words; when it
+    finishes, press "Apply to my workbook".
 
 The workflows also run from the Archon web UI (`archon serve`) and the Archon command line.
 
 In the Archon web UI: **Add project → Local path** (your workbook folder), then **Start a new run**, pick
-`workbook-workflows:glossary` (or content, figures), fill in the section and press Enter. Archon runs each job in a
+`workbook-workflows:glossaryTerms` (or content, figures), fill in the section and press Enter. Archon runs each job in a
 separate copy of your workbook, which needs a git remote. A workbook on GitHub already has one. For a folder with no
 remote, either tick **Register as a folder project** when you add it, or give it a local one:
 `git clone --bare . ../myWorkbook-origin.git && git remote add origin ../myWorkbook-origin.git && git push -u origin HEAD`.
@@ -53,9 +58,10 @@ Model use is billed to your Claude (and Codex) account. From test runs on real w
 | Glossary, a long section (100+ terms) | about $4 |
 | Glossary, a short section | about $1 to $2 |
 | Figures, eight proposals and three made | about $4 |
+| Glossary terms, a short section, two rounds | about $2 |
 | Figures with one teaching tool and one locator map | about $7 |
 
-The Desk shows each run's running cost on its review page.
+The Workbook Builder shows each run's running cost on its pages.
 
 ## Requirements
 
@@ -113,7 +119,7 @@ point `.archon/workbook.json` at its files.
 ## For developers
 
 ```
-bin/run.sh wb-glossary section=4 notes="..."   # start a run from the command line (shows in the Desk too)
+bin/run.sh wb-glossary-terms section=4 notes="..."   # start a run from the command line (shows in the Workbook Builder too)
 bin/cleanRuns.sh                               # remove throwaway checkouts of finished runs
 bin/doctor.sh                                  # start every tool server and list its tools
 archon workflow run --workflow-source .dev/tree wb-figures --dry-run --default-stubs --input section=1
@@ -121,7 +127,7 @@ archon workflow run --workflow-source .dev/tree wb-figures --dry-run --default-s
 Layout: `archon-plugin.json` (pack manifest), `content/`, `glossary/`, `figures/` (one workflow each, with a
 `scripts/wb.ts` that loads the shared runner),
 `.shared/scripts/` (the script-node runner, deterministic tools in `wb/wbtools.py`, and each role's
-instructions in `wb/tasks/`), `app/` (the Desk), `starter/` (the starter workbook).
+instructions in `wb/tasks/`), `app/` (the Workbook Builder), `starter/` (the starter workbook).
 
 ## Notes for workflow authors (Archon 0.13.2)
 

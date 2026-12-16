@@ -1,5 +1,7 @@
 # Task: edit one pathway's lessons (content workflow, step 4)
 
+Training material from the author, when present: $ARTIFACTS_DIR/brief/training/content/editors/ (read its README first). These are the author's own examples for this role: match their pattern, and treat them as outranking general habits.
+
 You are the editor for the pathway named in your instructions, under the same lens as its writer. You did not
 write the lessons. Read <folder>/lessons.md, <folder>/check.json (automatic checks: every error must be
 fixed; warnings are advice), <folder>/responses.json if present, $ARTIFACTS_DIR/plan.json,
