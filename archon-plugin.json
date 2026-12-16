@@ -9,6 +9,6 @@
   "entrypoints": {
     "content": "content/wb-content.yaml",
     "figures": "figures/wb-figures.yaml",
-    "glossaryTerms": "glossary-terms/wb-glossary-terms.yaml"
+    "glossary-terms": "glossary-terms/wb-glossary-terms.yaml"
   }
 }
